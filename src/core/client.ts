@@ -1,0 +1,43 @@
+// Calls the core worker. Each call returns a promise resolved by the worker's response.
+import type { CoreApi, Method, Request, Response } from "./protocol";
+
+export interface WorkerLike {
+  postMessage(message: Request): void;
+  onmessage: ((e: MessageEvent<Response>) => void) | null;
+}
+
+export interface CoreClient {
+  call<M extends Method>(method: M, ...args: Parameters<CoreApi[M]>): Promise<ReturnType<CoreApi[M]>>;
+}
+
+export function createCoreClient(worker: WorkerLike): CoreClient {
+  let nextId = 0;
+  const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
+  worker.onmessage = (e) => {
+    const res = e.data;
+    const p = pending.get(res.id);
+    if (!p) return;
+    pending.delete(res.id);
+    if (res.ok) p.resolve(res.result);
+    else p.reject(new Error(res.error));
+  };
+  return {
+    call(method, ...args) {
+      const id = nextId++;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+        worker.postMessage({ id, method, args });
+      });
+    },
+  };
+}
+
+let shared: CoreClient | undefined;
+
+/** The app-wide client, backed by one core worker started on first use. */
+export function coreClient(): CoreClient {
+  shared ??= createCoreClient(
+    new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike,
+  );
+  return shared;
+}

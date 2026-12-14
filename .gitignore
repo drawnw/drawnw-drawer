@@ -1,0 +1,9 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.idea/
+*.local
+docs/adr/
+docs/plans/
+docs/design.md
