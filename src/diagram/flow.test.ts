@@ -34,4 +34,16 @@ describe("toFlow", () => {
   it("leaves out nodes that are not laid out yet", () => {
     expect(toFlow(toGraph(doc), new Map()).nodes).toEqual([]);
   });
+
+  it("carries the cable's label to the line, and leaves out an empty one", () => {
+    const labelled = {
+      ...doc,
+      links: [
+        { ...doc.links[0], label: "HQ-0001" },
+        { ...doc.links[1], label: "" },
+      ],
+    };
+    const { edges } = toFlow(toGraph(labelled), pos);
+    expect(edges.map((e) => e.data?.label)).toEqual(["HQ-0001", undefined]);
+  });
 });

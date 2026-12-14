@@ -13,6 +13,7 @@ test("opens a drawnw file and draws its sites and devices", async ({ page }) => 
     await expect(page.locator(".react-flow__node").getByText(text, { exact: true })).toBeVisible();
   }
   await expect(page.locator(".react-flow__edge")).toHaveCount(6);
+  await expect(page.getByTestId("link-label").getByText("HQ-0001", { exact: true })).toBeVisible();
   // reference_example has no errors (warnings may appear).
   await expect(page.getByTestId("status")).toContainText("エラー 0 件");
   await page.screenshot({ path: "test-results/reference_example.png" });

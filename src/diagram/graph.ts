@@ -34,6 +34,8 @@ export interface GraphEdge {
   /** Port names on device ends. */
   sourcePort?: string;
   targetPort?: string;
+  /** `links[].label`: the label on the cable. */
+  label?: string;
 }
 
 export interface Graph {
@@ -122,6 +124,7 @@ export function toGraph(doc: unknown, looseUnknowns: readonly string[] = []): Gr
       target: ends[1]!.node,
       sourcePort: ends[0]!.port,
       targetPort: ends[1]!.port,
+      label: str(o.label) || undefined,
     });
   });
 

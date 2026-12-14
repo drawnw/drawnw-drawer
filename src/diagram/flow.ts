@@ -36,6 +36,7 @@ export type FlowNode = SiteNode | DeviceNode | CloudNode | UnknownNode | Missing
 export interface LinkData extends Record<string, unknown> {
   linkType?: string;
   severity?: Severity;
+  label?: string;
 }
 export type FlowEdge = Edge<LinkData>;
 
@@ -141,7 +142,7 @@ export function toFlow(
     sourceHandle: e.sourcePort !== undefined ? portHandle(e.sourcePort) : sideHandle(sideTowards(e.source, e.target)),
     targetHandle: e.targetPort !== undefined ? portHandle(e.targetPort) : sideHandle(sideTowards(e.target, e.source)),
     type: "link",
-    data: { linkType: e.type, severity: marks.elements.get(e.key) },
+    data: { linkType: e.type, severity: marks.elements.get(e.key), label: e.label },
     selected: e.key === selected,
   }));
   return { nodes, edges };
