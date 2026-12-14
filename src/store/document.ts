@@ -23,6 +23,8 @@ export interface DocumentState {
 
   apply(ops: readonly DocOp[]): void;
   setLayout(layout: LayoutHints): void;
+  /** Content and hints changed by one action (e.g. a drag to another site): one undo step. */
+  update(ops: readonly DocOp[], layout: LayoutHints): void;
   /** Starts over from a loaded file (or a new document when `source` is null). History is cleared. */
   reset(document: unknown, source: Source | null, layout?: LayoutHints): void;
 }
@@ -40,6 +42,9 @@ export const useDocumentStore = create<DocumentState>()(
       },
       setLayout(layout) {
         set({ layout });
+      },
+      update(ops, layout) {
+        set((s) => ({ document: ops.length > 0 ? applyOps(s.document, ops) : s.document, layout }));
       },
       reset(document, source, layout = emptyHints()) {
         set({ document, source, layout });

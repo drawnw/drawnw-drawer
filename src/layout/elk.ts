@@ -53,13 +53,32 @@ function byHint(hints: LayoutHints, fallback: (key: string) => number) {
   };
 }
 
-function leaf(node: GraphNode, hints: LayoutHints): ElkNode {
-  const layer = node.kind === "device" || node.kind === "cloud" ? hints.nodes[node.key]?.layer : undefined;
+function leaf(node: GraphNode, layer: number | undefined): ElkNode {
   return {
     id: node.key,
     ...NODE_SIZE[node.kind],
     layoutOptions: layer !== undefined ? { "elk.partitioning.partition": String(layer) } : undefined,
   };
+}
+
+/**
+ * Layer hints by node. A "?" or a missing end has none of its own; it goes one layer below the
+ * node at the other end when that one has a layer (otherwise it would be pulled to the top).
+ */
+function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const n of graph.nodes) {
+    const layer = hints.nodes[n.key]?.layer;
+    if ((n.kind === "device" || n.kind === "cloud") && layer !== undefined) out.set(n.key, layer);
+  }
+  for (const e of graph.edges) {
+    for (const [end, other] of [[e.source, e.target], [e.target, e.source]] as const) {
+      const n = graph.nodes.find((x) => x.key === end);
+      const l = out.get(other);
+      if ((n?.kind === "unknown" || n?.kind === "missing") && l !== undefined) out.set(end, l + 1);
+    }
+  }
+  return out;
 }
 
 /** Orders a list of nodes: by hint, then as written in the YAML; "?" and missing ends last. */
@@ -109,13 +128,14 @@ export function toElk(graph: Graph, hints: LayoutHints): ElkNode {
     return hinted >= 0 ? hinted - graph.sites.length : s.index;
   };
   const sites = [...graph.sites].sort((a, b) => siteOrder(a.key) - siteOrder(b.key));
+  const layerOf = layers(graph, hints);
 
   const children: ElkNode[] = [
     ...sites.map((s) => {
-      const kids = ordered(inFrame.get(s.key)!, hints).map((n) => leaf(n, hints));
+      const kids = ordered(inFrame.get(s.key)!, hints).map((n) => leaf(n, layerOf.get(n.key)));
       return { id: s.key, children: kids, edges: frameEdges.get(s.key), layoutOptions: withPartitions(kids, SITE_OPTIONS) };
     }),
-    ...ordered(top, hints).map((n) => leaf(n, hints)),
+    ...ordered(top, hints).map((n) => leaf(n, layerOf.get(n.key))),
   ];
   return { id: "root", children, edges: [...rootEdges.values()], layoutOptions: withPartitions(children, LAYERED) };
 }

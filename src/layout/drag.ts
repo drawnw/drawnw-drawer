@@ -1,0 +1,150 @@
+// What a drag means. Nodes cannot be put anywhere: a drop changes the order,
+// the layer or the site, and the layout is computed again.
+//
+// When a node is dropped in a frame, the rows (layers) and order of every node in that frame are
+// written as hints, as they are seen now. Otherwise ELK would put the nodes without a layer hint
+// on the top layer as soon as one node has one.
+import { type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
+import type { DocOp } from "@/model/docop";
+import { setField } from "@/model/ops";
+import type { Box, Positions } from "./elk";
+import type { LayoutHints } from "./hints";
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface DropResult {
+  hints: LayoutHints;
+  ops: DocOp[];
+  /** Where the node will go, for the drop indicator (absolute). */
+  marker: { frame: string | null; x: number; y: number; height: number };
+}
+
+/** Nodes whose centres are closer than this vertically are on the same row. */
+const ROW_TOLERANCE = 40;
+
+function absolute(graph: Graph, positions: Positions, key: string): Box | undefined {
+  const box = positions.get(key);
+  if (!box) return undefined;
+  const node = graph.nodes.find((n) => n.key === key);
+  const parent = node && node.kind !== "cloud" ? node.parent : undefined;
+  const frame = parent !== undefined ? positions.get(parent) : undefined;
+  return frame ? { ...box, x: box.x + frame.x, y: box.y + frame.y } : box;
+}
+
+const centre = (b: Box): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+
+/** Groups boxes into rows by their centre y, top to bottom, each row left to right. */
+function rows(boxes: { key: string; box: Box }[]): { key: string; box: Box }[][] {
+  const sorted = [...boxes].sort((a, b) => centre(a.box).y - centre(b.box).y);
+  const out: { key: string; box: Box }[][] = [];
+  for (const b of sorted) {
+    const last = out[out.length - 1];
+    if (last && Math.abs(centre(last[0]!.box).y - centre(b.box).y) <= ROW_TOLERANCE) last.push(b);
+    else out.push([b]);
+  }
+  for (const r of out) r.sort((a, b) => centre(a.box).x - centre(b.box).x);
+  return out;
+}
+
+/** Puts `key` into the rows at `point` and returns the new layer / order of every node. */
+function arrange(members: { key: string; box: Box }[], key: string, size: Box, point: Point) {
+  const rs = rows(members);
+  let row = rs.findIndex((r) => Math.abs(centre(r[0]!.box).y - point.y) <= size.height / 2);
+  if (row < 0) {
+    // A new row, between the rows above and below the point.
+    row = rs.filter((r) => centre(r[0]!.box).y < point.y).length;
+    rs.splice(row, 0, []);
+  }
+  const target = rs[row]!;
+  const index = target.filter((m) => centre(m.box).x < point.x).length;
+  const moved = { key, box: { ...size, x: point.x - size.width / 2, y: point.y - size.height / 2 } };
+  target.splice(index, 0, moved);
+
+  const nodes: LayoutHints["nodes"] = {};
+  let order = 0;
+  rs.forEach((r, layer) => {
+    for (const m of r) nodes[m.key] = { order: order++, layer };
+  });
+  // Marker: a vertical bar between the neighbours on the target row.
+  const left = target[index - 1]?.box;
+  const right = target[index + 1]?.box;
+  const x = left && right ? (left.x + left.width + right.x) / 2 : left ? left.x + left.width + 12 : right ? right.x - 12 : point.x;
+  const y = (left ?? right)?.y ?? point.y - size.height / 2;
+  return { nodes, marker: { x, y, height: size.height } };
+}
+
+function frameAt(graph: Graph, positions: Positions, point: Point): string | null {
+  for (const s of graph.sites) {
+    const b = positions.get(s.key);
+    if (b && point.x >= b.x && point.x <= b.x + b.width && point.y >= b.y && point.y <= b.y + b.height) return s.key;
+  }
+  return null;
+}
+
+/**
+ * The result of dropping `key` with its centre at `point` (absolute coordinates), or null when
+ * the node cannot be moved (e.g. a "?").
+ */
+export function dropNode(
+  doc: unknown,
+  graph: Graph,
+  positions: Positions,
+  hints: LayoutHints,
+  key: string,
+  point: Point,
+): DropResult | null {
+  const site = graph.sites.find((s) => s.key === key);
+  if (site) return dropSite(graph, positions, hints, key, point);
+  const node = graph.nodes.find((n) => n.key === key);
+  const box = positions.get(key);
+  if (!node || !box) return null;
+
+  if (node.kind === "device") {
+    const frame = frameAt(graph, positions, point) ?? node.parent;
+    const ops: DocOp[] = [];
+    if (frame !== node.parent) {
+      // Moving to another frame changes the device's site (to none for the unassigned frame).
+      const target = graph.sites.find((s) => s.key === frame);
+      if (frame === UNASSIGNED) ops.push(...setField(doc, ["devices", node.index, "site"], undefined));
+      else if (target?.id !== undefined) ops.push(...setField(doc, ["devices", node.index, "site"], target.id));
+      else return null;
+    }
+    const members = graph.nodes
+      .filter((n): n is Extract<GraphNode, { kind: "device" }> => n.kind === "device" && n.parent === frame && n.key !== key)
+      .flatMap((n) => {
+        const b = absolute(graph, positions, n.key);
+        return b ? [{ key: n.key, box: b }] : [];
+      });
+    const { nodes, marker } = arrange(members, key, box, point);
+    return { hints: { ...hints, nodes: { ...hints.nodes, ...nodes } }, ops, marker: { frame, ...marker } };
+  }
+
+  if (node.kind === "cloud") {
+    const members = graph.nodes
+      .filter((n) => n.kind === "cloud" && n.key !== key)
+      .flatMap((n) => {
+        const b = positions.get(n.key);
+        return b ? [{ key: n.key, box: b }] : [];
+      });
+    const { nodes, marker } = arrange(members, key, box, point);
+    return { hints: { ...hints, nodes: { ...hints.nodes, ...nodes } }, ops: [], marker: { frame: null, ...marker } };
+  }
+  return null;
+}
+
+function dropSite(graph: Graph, positions: Positions, hints: LayoutHints, key: string, point: Point): DropResult | null {
+  const frames = graph.sites
+    .filter((s) => s.key !== UNASSIGNED && s.id !== undefined && positions.has(s.key))
+    .map((s) => ({ id: s.id!, key: s.key, box: positions.get(s.key)! }));
+  const moved = frames.find((f) => f.key === key);
+  if (!moved) return null;
+  const others = frames.filter((f) => f.key !== key).sort((a, b) => centre(a.box).x - centre(b.box).x);
+  const index = others.filter((f) => centre(f.box).x < point.x).length;
+  const order = [...others.slice(0, index), moved, ...others.slice(index)].map((f) => f.id);
+  const left = others[index - 1]?.box;
+  const x = left ? left.x + left.width + 20 : (others[0]?.box.x ?? point.x) - 20;
+  return { hints: { ...hints, sites: order }, ops: [], marker: { frame: null, x, y: moved.box.y, height: moved.box.height } };
+}

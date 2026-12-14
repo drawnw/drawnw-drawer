@@ -58,3 +58,13 @@ describe("document store", () => {
     expect(isUnchanged(store())).toBe(false);
   });
 });
+
+describe("update", () => {
+  it("changes content and hints in one undo step", () => {
+    store().update([{ op: "set", pointer: "/network/name", value: "m" }], { sites: ["a"], nodes: {} });
+    expect(store().document).toMatchObject({ network: { name: "m" } });
+    undo();
+    expect(store().document).toEqual(loaded);
+    expect(store().layout).toEqual(emptyHints());
+  });
+});

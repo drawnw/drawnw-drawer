@@ -8,6 +8,8 @@ import { useUiStore } from "@/store/ui";
 import { toFlow } from "./flow";
 import { toGraph } from "./graph";
 
+const EMPTY: Positions = new Map();
+
 export function useDiagram() {
   const document = useDocumentStore((s) => s.document);
   const layout = useDocumentStore((s) => s.layout);
@@ -32,5 +34,5 @@ export function useDiagram() {
     () => (laidOut ? toFlow(laidOut.graph, laidOut.positions, selected) : { nodes: [], edges: [] }),
     [laidOut, selected],
   );
-  return { ...flow, graph: laidOut?.graph ?? graph };
+  return { ...flow, graph: laidOut?.graph ?? graph, positions: laidOut?.positions ?? EMPTY };
 }

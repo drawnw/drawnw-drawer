@@ -73,12 +73,12 @@ function StatusBar() {
 }
 
 function Workspace() {
-  const { nodes, edges, graph } = useDiagram();
+  const { nodes, edges, graph, positions } = useDiagram();
   const editing = useUiStore((s) => s.mode === "edit");
   return (
     <div className="flex min-h-0 flex-1">
       {editing && <Parts />}
-      <Canvas nodes={nodes} edges={edges} graph={graph} />
+      <Canvas nodes={nodes} edges={edges} graph={graph} positions={positions} />
       <Properties graph={graph} />
     </div>
   );

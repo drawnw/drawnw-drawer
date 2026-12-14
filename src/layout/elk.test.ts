@@ -95,3 +95,13 @@ it("gives an empty site frame a size", async () => {
   expect(pos.get("site:a")!.width).toBeGreaterThanOrEqual(200);
   expect(pos.get("site:a")!.height).toBeGreaterThanOrEqual(140);
 });
+
+it("puts a ? one layer below its device when the frame has layers", async () => {
+  const doc = {
+    sites: [{ id: "a" }],
+    devices: [{ id: "r", site: "a" }, { id: "s", site: "a" }],
+    links: [{ type: "cable", endpoints: [{ device: "s", interface: "e" }, { unknown: true }] }],
+  };
+  const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "device:s": { order: 1, layer: 1 } } });
+  expect(pos.get("unknown:s/e")!.y).toBeGreaterThan(pos.get("device:s")!.y);
+});
