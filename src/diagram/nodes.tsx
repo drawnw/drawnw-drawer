@@ -1,0 +1,108 @@
+// React Flow node components for each kind of diagram node.
+import { Handle, type NodeProps, Position } from "@xyflow/react";
+import { T } from "@/app/text";
+import { cn } from "@/lib/utils";
+import type { CloudNode, DeviceNode, MissingNode, SiteNode, UnknownNode } from "./flow";
+import { portHandle, type Side, sideHandle } from "./flow";
+import { CloudShape, DeviceIcon } from "./icons";
+
+const POSITION: Record<Side, Position> = { top: Position.Top, bottom: Position.Bottom };
+
+/** A source and a target handle on the same spot, so a link can start or end there. */
+function Port({ id, side, style, hidden }: { id: string; side: Side; style?: React.CSSProperties; hidden?: boolean }) {
+  const className = hidden ? "port port-hidden" : "port";
+  return (
+    <>
+      <Handle id={id} type="source" position={POSITION[side]} style={style} className={className} />
+      <Handle id={id} type="target" position={POSITION[side]} style={style} className={className} />
+    </>
+  );
+}
+
+function SideHandles() {
+  return (
+    <>
+      <Port id={sideHandle("top")} side="top" hidden />
+      <Port id={sideHandle("bottom")} side="bottom" hidden />
+    </>
+  );
+}
+
+export function SiteFrame({ data, selected }: NodeProps<SiteNode>) {
+  return (
+    <div
+      className={cn(
+        "h-full w-full rounded-xl border-2 bg-[var(--site-fill)]",
+        data.unassigned ? "border-dashed border-[var(--site-stroke-muted)]" : "border-[var(--site-stroke)]",
+        selected && "ring-2 ring-ring",
+      )}
+    >
+      <div className="px-3 pt-2 text-sm font-semibold text-[var(--node-text)]">
+        {data.unassigned ? T.unassignedSite : data.label}
+      </div>
+    </div>
+  );
+}
+
+export function Device({ data, selected }: NodeProps<DeviceNode>) {
+  const bySide = (side: Side) => data.ports.filter((p) => p.side === side);
+  return (
+    <div className={cn("flex h-full w-full flex-col items-center justify-center gap-1 rounded-lg", selected && "ring-2 ring-ring")}>
+      <DeviceIcon role={data.role} />
+      <div className="max-w-full truncate px-1 text-xs text-[var(--node-text)]">{data.label}</div>
+      {(["top", "bottom"] as const).map((side) =>
+        bySide(side).map((p, i, all) => (
+          <Port key={p.name} id={portHandle(p.name)} side={side} style={{ left: `${((i + 1) / (all.length + 1)) * 100}%` }} />
+        )),
+      )}
+      {(["top", "bottom"] as const).map((side) =>
+        bySide(side).map((p, i, all) => (
+          <span
+            key={`label-${p.name}`}
+            className={cn("pointer-events-none absolute -translate-x-1/2 text-[10px] whitespace-nowrap text-muted-foreground", side === "top" ? "-top-4" : "-bottom-4")}
+            style={{ left: `${((i + 1) / (all.length + 1)) * 100}%` }}
+          >
+            {p.name}
+          </span>
+        )),
+      )}
+    </div>
+  );
+}
+
+export function Cloud({ data, selected }: NodeProps<CloudNode>) {
+  return (
+    <div className={cn("relative flex h-full w-full items-center justify-center rounded-lg", selected && "ring-2 ring-ring")}>
+      <CloudShape />
+      <span className="relative max-w-[80%] truncate pt-2 text-xs font-medium text-[var(--node-text)]">{data.label}</span>
+      <SideHandles />
+    </div>
+  );
+}
+
+export function Unknown({ selected }: NodeProps<UnknownNode>) {
+  return (
+    <div
+      title={T.unknownEndpoint}
+      className={cn(
+        "flex h-full w-full items-center justify-center rounded-full border-2 border-dashed border-[var(--node-stroke)] bg-[var(--node-fill)] text-lg font-bold text-[var(--node-text)]",
+        selected && "ring-2 ring-ring",
+      )}
+    >
+      ?
+      <SideHandles />
+    </div>
+  );
+}
+
+export function Missing({ data }: NodeProps<MissingNode>) {
+  return (
+    <div
+      title={T.missingRef(data.ref)}
+      className="flex h-full w-full items-center justify-center rounded-full border-2 border-dashed border-destructive text-lg font-bold text-destructive"
+    >
+      !
+      <SideHandles />
+    </div>
+  );
+}

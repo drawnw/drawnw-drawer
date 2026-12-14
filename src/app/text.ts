@@ -1,0 +1,14 @@
+// Text shown in the UI, in one place (the UI language is still to be decided).
+export const T = {
+  appName: "drawnw drawer",
+  open: "開く",
+  unassignedSite: "拠点未所属",
+  missingRef: (ref?: string) => (ref ? `参照先なし: ${ref}` : "端点の書き方が正しくありません"),
+  unknownEndpoint: "接続先不明",
+  dropHint: "drawnw ファイル (.yaml) と配置情報 (.drawnw-layout.json) をドロップして開けます",
+  loadFailed: (name: string) => `${name} を読み込めません`,
+  layoutFailed: "配置を計算できません",
+  coreFailed: (msg: string) => `drawnw-core を読み込めません: ${msg}`,
+  checking: "検査中…",
+  problems: (errors: number, warnings: number) => `エラー ${errors} 件 / 警告 ${warnings} 件`,
+};

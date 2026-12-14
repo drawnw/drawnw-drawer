@@ -1,0 +1,117 @@
+// Graph + positions → React Flow nodes and edges.
+import type { Edge, Node } from "@xyflow/react";
+import type { Positions } from "@/layout/elk";
+import { type Graph, type GraphNode, UNASSIGNED } from "./graph";
+
+export type Side = "top" | "bottom";
+
+export interface SiteData extends Record<string, unknown> {
+  label: string;
+  unassigned: boolean;
+}
+export interface DeviceData extends Record<string, unknown> {
+  label: string;
+  role?: string;
+  ports: { name: string; side: Side }[];
+}
+export interface CloudData extends Record<string, unknown> {
+  label: string;
+  cloudKind?: string;
+}
+export interface EndData extends Record<string, unknown> {
+  /** For missing ends: the id that refers to nothing. */
+  ref?: string;
+}
+
+export type SiteNode = Node<SiteData, "site">;
+export type DeviceNode = Node<DeviceData, "device">;
+export type CloudNode = Node<CloudData, "cloud">;
+export type UnknownNode = Node<EndData, "unknown">;
+export type MissingNode = Node<EndData, "missing">;
+export type FlowNode = SiteNode | DeviceNode | CloudNode | UnknownNode | MissingNode;
+
+export interface LinkData extends Record<string, unknown> {
+  linkType?: string;
+}
+export type FlowEdge = Edge<LinkData>;
+
+/** Handle id of a port, or of the top / bottom handle of a node without ports. */
+export const portHandle = (name: string) => `p:${name}`;
+export const sideHandle = (side: Side) => `s:${side}`;
+
+function parentOf(n: GraphNode): string | undefined {
+  return n.kind === "cloud" ? undefined : n.parent;
+}
+
+export function toFlow(graph: Graph, positions: Positions): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  const siteKeys = new Set(graph.sites.map((s) => s.key));
+  const parent = new Map<string, string | undefined>();
+  for (const n of graph.nodes) {
+    const p = parentOf(n);
+    parent.set(n.key, p !== undefined && siteKeys.has(p) ? p : undefined);
+  }
+  /** Absolute centre y, to put each port on the side facing the other end. */
+  const centreY = (key: string) => {
+    const b = positions.get(key);
+    if (!b) return 0;
+    const p = parent.get(key);
+    return b.y + b.height / 2 + (p ? (positions.get(p)?.y ?? 0) : 0);
+  };
+  const sideTowards = (from: string, to: string): Side => (centreY(to) > centreY(from) ? "bottom" : "top");
+
+  const portSides = new Map<string, Side>();
+  for (const e of graph.edges) {
+    if (e.sourcePort !== undefined) portSides.set(`${e.source}#${e.sourcePort}`, sideTowards(e.source, e.target));
+    if (e.targetPort !== undefined) portSides.set(`${e.target}#${e.targetPort}`, sideTowards(e.target, e.source));
+  }
+
+  const nodes: FlowNode[] = [];
+  for (const s of graph.sites) {
+    const b = positions.get(s.key);
+    if (!b) continue;
+    nodes.push({
+      id: s.key,
+      type: "site",
+      position: { x: b.x, y: b.y },
+      width: b.width,
+      height: b.height,
+      data: { label: s.label, unassigned: s.key === UNASSIGNED },
+      zIndex: -1,
+      selectable: s.key !== UNASSIGNED,
+    });
+  }
+  for (const n of graph.nodes) {
+    const b = positions.get(n.key);
+    if (!b) continue;
+    const common = { id: n.key, position: { x: b.x, y: b.y }, width: b.width, height: b.height, parentId: parent.get(n.key) };
+    switch (n.kind) {
+      case "device":
+        nodes.push({
+          ...common,
+          type: "device",
+          data: { label: n.label, role: n.role, ports: n.ports.map((name) => ({ name, side: portSides.get(`${n.key}#${name}`) ?? "bottom" })) },
+        });
+        break;
+      case "cloud":
+        nodes.push({ ...common, type: "cloud", data: { label: n.label, cloudKind: n.cloudKind } });
+        break;
+      case "unknown":
+        nodes.push({ ...common, type: "unknown", data: {} });
+        break;
+      case "missing":
+        nodes.push({ ...common, type: "missing", data: { ref: n.ref } });
+        break;
+    }
+  }
+
+  const edges: FlowEdge[] = graph.edges.map((e) => ({
+    id: e.key,
+    source: e.source,
+    target: e.target,
+    sourceHandle: e.sourcePort !== undefined ? portHandle(e.sourcePort) : sideHandle(sideTowards(e.source, e.target)),
+    targetHandle: e.targetPort !== undefined ? portHandle(e.targetPort) : sideHandle(sideTowards(e.target, e.source)),
+    type: "link",
+    data: { linkType: e.type },
+  }));
+  return { nodes, edges };
+}

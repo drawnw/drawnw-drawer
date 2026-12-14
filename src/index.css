@@ -128,3 +128,33 @@
     @apply font-sans;
     }
 }
+/* Diagram colours (icons take their colours from CSS variables). */
+:root {
+  --node-fill: oklch(0.98 0 0);
+  --node-stroke: oklch(0.45 0.02 250);
+  --node-text: oklch(0.25 0.02 250);
+  --site-fill: oklch(0.97 0.01 250 / 0.6);
+  --site-stroke: oklch(0.7 0.03 250);
+  --site-stroke-muted: oklch(0.8 0 0);
+  --edge: oklch(0.45 0.02 250);
+}
+.dark {
+  --node-fill: oklch(0.27 0.01 250);
+  --node-stroke: oklch(0.75 0.02 250);
+  --node-text: oklch(0.92 0.01 250);
+  --site-fill: oklch(0.24 0.01 250 / 0.6);
+  --site-stroke: oklch(0.5 0.03 250);
+  --site-stroke-muted: oklch(0.4 0 0);
+  --edge: oklch(0.75 0.02 250);
+}
+.react-flow .port {
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--node-stroke);
+  border: none;
+}
+.react-flow .port-hidden {
+  opacity: 0;
+}
