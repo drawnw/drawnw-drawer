@@ -214,3 +214,26 @@ export function setField(doc: unknown, path: (string | number)[], value: unknown
   if (empty) return isObject(parent) && String(last) in parent ? [{ op: "remove", pointer: pointer(...path) }] : [];
   return [{ op: "set", pointer: pointer(...path), value }];
 }
+
+/**
+ * Renames an interface and the link endpoints that use it on that device. The endpoints are
+ * only rewritten when the device id is unique (otherwise they cannot be told apart).
+ */
+export function renameInterface(doc: unknown, device: number, iface: number, newName: string): DocOp[] {
+  const d = items(doc, "devices")[device];
+  const f = isObject(d) ? arr(d.interfaces)[iface] : undefined;
+  const ops: DocOp[] = [{ op: "set", pointer: pointer("devices", device, "interfaces", iface, "name"), value: newName }];
+  const oldName = isObject(f) ? f.name : undefined;
+  const id = isObject(d) ? d.id : undefined;
+  if (typeof oldName !== "string" || oldName === newName || typeof id !== "string") return ops;
+  if (items(doc, "devices").filter((x) => isObject(x) && x.id === id).length !== 1) return ops;
+  items(doc, "links").forEach((l, i) => {
+    if (!isObject(l)) return;
+    arr(l.endpoints).forEach((ep, j) => {
+      if (isObject(ep) && ep.device === id && ep.interface === oldName) {
+        ops.push({ op: "set", pointer: pointer("links", i, "endpoints", j, "interface"), value: newName });
+      }
+    });
+  });
+  return ops;
+}

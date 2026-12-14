@@ -27,6 +27,9 @@ const LAYERED: LayoutOptions = {
 const SITE_OPTIONS: LayoutOptions = {
   ...LAYERED,
   "elk.padding": "[top=60,left=24,bottom=32,right=24]",
+  // An empty frame still needs room to be seen and to drop devices into.
+  "elk.nodeSize.constraints": "[MINIMUM_SIZE]",
+  "elk.nodeSize.minimum": "(200, 140)",
 };
 
 export interface Box {

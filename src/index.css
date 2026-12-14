@@ -158,3 +158,16 @@
 .react-flow .port-hidden {
   opacity: 0;
 }
+.react-flow .grip {
+  width: 12px;
+  height: 12px;
+  right: -6px;
+  background: var(--ring);
+  border: 2px solid var(--background);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.react-flow__node:hover .grip,
+.react-flow__node.selected .grip {
+  opacity: 1;
+}

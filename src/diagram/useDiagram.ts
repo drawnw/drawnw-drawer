@@ -11,7 +11,9 @@ import { toGraph } from "./graph";
 export function useDiagram() {
   const document = useDocumentStore((s) => s.document);
   const layout = useDocumentStore((s) => s.layout);
-  const graph = useMemo(() => toGraph(document), [document]);
+  const loose = useUiStore((s) => s.looseUnknowns);
+  const selected = useUiStore((s) => s.selected);
+  const graph = useMemo(() => toGraph(document, loose), [document, loose]);
   const [laidOut, setLaidOut] = useState<{ graph: ReturnType<typeof toGraph>; positions: Positions } | null>(null);
 
   useEffect(() => {
@@ -26,5 +28,9 @@ export function useDiagram() {
   }, [graph, layout]);
 
   // Until the new layout arrives, keep showing the previous one.
-  return useMemo(() => (laidOut ? toFlow(laidOut.graph, laidOut.positions) : { nodes: [], edges: [] }), [laidOut]);
+  const flow = useMemo(
+    () => (laidOut ? toFlow(laidOut.graph, laidOut.positions, selected) : { nodes: [], edges: [] }),
+    [laidOut, selected],
+  );
+  return { ...flow, graph: laidOut?.graph ?? graph };
 }

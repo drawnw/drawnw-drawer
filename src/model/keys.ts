@@ -67,3 +67,22 @@ export function unknownKeys(doc: unknown): Map<string, string> {
     candidates.map((c) => [c.at, c.key && count.get(c.key) === 1 ? c.key : `unknown@${c.at}`]),
   );
 }
+
+const KIND_COLLECTION = { site: "sites", device: "devices", cloud: "clouds" } as const;
+
+/** Where a site / device / cloud / link key points in the document, if it still does. */
+export function resolveKey(
+  doc: unknown,
+  key: string,
+): { collection: "sites" | "devices" | "clouds" | "links"; index: number } | null {
+  const link = /^link:(\d+)$/.exec(key);
+  if (link) {
+    const index = Number(link[1]);
+    return index < items(doc, "links").length ? { collection: "links", index } : null;
+  }
+  const m = /^(site|device|cloud)[:@]/.exec(key);
+  if (!m) return null;
+  const kind = m[1] as NodeKind;
+  const index = itemKeys(doc, kind).indexOf(key);
+  return index >= 0 ? { collection: KIND_COLLECTION[kind], index } : null;
+}

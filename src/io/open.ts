@@ -55,6 +55,7 @@ export async function openFiles(files: readonly File[]): Promise<void> {
       .reset(result.value, { name: baseName(yaml.name), text, value: result.value, hasComments: result.hasComments }, hints);
     useDiagnosticsStore.setState({ result: null });
     useUiStore.getState().select(null);
+    useUiStore.getState().requestFit();
   } else if (hints) {
     useDocumentStore.getState().setLayout(hints);
   } else if (files.length > 0) {

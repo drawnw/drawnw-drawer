@@ -2,8 +2,9 @@
 import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { T } from "@/app/text";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/store/ui";
 import type { CloudNode, DeviceNode, MissingNode, SiteNode, UnknownNode } from "./flow";
-import { portHandle, type Side, sideHandle } from "./flow";
+import { GRIP, portHandle, type Side, sideHandle } from "./flow";
 import { CloudShape, DeviceIcon } from "./icons";
 
 const POSITION: Record<Side, Position> = { top: Position.Top, bottom: Position.Bottom };
@@ -17,6 +18,13 @@ function Port({ id, side, style, hidden }: { id: string; side: Side; style?: Rea
       <Handle id={id} type="target" position={POSITION[side]} style={style} className={className} />
     </>
   );
+}
+
+/** The grip to draw a line from (edit mode). The line ends wherever it is dropped on a node. */
+function Grip() {
+  const editing = useUiStore((s) => s.mode === "edit");
+  if (!editing) return null;
+  return <Handle id={GRIP} type="source" position={Position.Right} className="grip" title={T.gripTitle} />;
 }
 
 function SideHandles() {
@@ -66,6 +74,7 @@ export function Device({ data, selected }: NodeProps<DeviceNode>) {
           </span>
         )),
       )}
+      <Grip />
     </div>
   );
 }
@@ -76,21 +85,24 @@ export function Cloud({ data, selected }: NodeProps<CloudNode>) {
       <CloudShape />
       <span className="relative max-w-[80%] truncate pt-2 text-xs font-medium text-[var(--node-text)]">{data.label}</span>
       <SideHandles />
+      <Grip />
     </div>
   );
 }
 
-export function Unknown({ selected }: NodeProps<UnknownNode>) {
+export function Unknown({ data, selected }: NodeProps<UnknownNode>) {
   return (
     <div
-      title={T.unknownEndpoint}
+      title={data.loose ? T.looseUnknown : T.unknownEndpoint}
       className={cn(
         "flex h-full w-full items-center justify-center rounded-full border-2 border-dashed border-[var(--node-stroke)] bg-[var(--node-fill)] text-lg font-bold text-[var(--node-text)]",
+        data.loose && "opacity-50",
         selected && "ring-2 ring-ring",
       )}
     >
       ?
       <SideHandles />
+      <Grip />
     </div>
   );
 }

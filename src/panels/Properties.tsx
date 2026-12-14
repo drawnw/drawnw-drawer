@@ -1,0 +1,226 @@
+// The properties panel: edits the selected element, or the network when nothing is.
+import { Trash2 } from "lucide-react";
+import { useState } from "react";
+import type { Graph } from "@/diagram/graph";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { DocOp } from "@/model/docop";
+import { arr, isObject, items, str } from "@/model/draft";
+import { itemKeys, resolveKey } from "@/model/keys";
+import { CLOUD_KIND_LABEL, LINK_TYPE_LABEL, ROLE_LABEL } from "@/model/labels";
+import { DEVICE_ROLES, declareInterfaces, renameId, renameInterface, setField } from "@/model/ops";
+import { pointer } from "@/model/docop";
+import { useDocumentStore } from "@/store/document";
+import { useUiStore } from "@/store/ui";
+import { CheckField, SelectField, TextField } from "./fields";
+import { asText } from "./format";
+
+type Path = (string | number)[];
+
+const doc = () => useDocumentStore.getState().document;
+const apply = (ops: DocOp[]) => useDocumentStore.getState().apply(ops);
+const set = (path: Path) => (v: unknown) => apply(setField(doc(), path, v));
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-sm font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function IdField({ collection, index, value }: { collection: "sites" | "devices" | "clouds"; index: number; value: unknown }) {
+  const select = useUiStore((s) => s.select);
+  const kind = ({ sites: "site", devices: "device", clouds: "cloud" } as const)[collection];
+  return (
+    <TextField
+      label="ID"
+      value={value}
+      testId="prop-id"
+      onCommit={(v) => {
+        if (v === "") return; // an empty id would detach the element from everything
+        apply(renameId(doc(), collection, index, v));
+        // Keep the element selected under its new key (an index key if the id is now shared).
+        select(itemKeys(doc(), kind)[index] ?? null);
+      }}
+    />
+  );
+}
+
+function NetworkProps({ value }: { value: unknown }) {
+  const n = isObject(value) && isObject(value.network) ? value.network : {};
+  const ensure = (field: string) => (v: unknown) =>
+    apply(isObject(value) && isObject(value.network) ? setField(doc(), ["network", field], v) : [{ op: "set", pointer: "/network", value: { [field]: v } }]);
+  return (
+    <Section title="ネットワーク">
+      <TextField label="名前 (name)" value={n.name} onCommit={ensure("name")} testId="prop-network-name" />
+      <TextField label="補足 (description)" value={n.description} onCommit={ensure("description")} />
+    </Section>
+  );
+}
+
+function SiteProps({ index, site }: { index: number; site: Record<string, unknown> }) {
+  const p = (f: string): Path => ["sites", index, f];
+  return (
+    <Section title="拠点">
+      <IdField collection="sites" index={index} value={site.id} />
+      <TextField label="名前 (name)" value={site.name} onCommit={set(p("name"))} testId="prop-name" />
+      <TextField label="所在地 (location)" value={site.location} onCommit={set(p("location"))} />
+      <TextField label="補足 (description)" value={site.description} onCommit={set(p("description"))} />
+    </Section>
+  );
+}
+
+function InterfaceProps({ device, index, iface }: { device: number; index: number; iface: Record<string, unknown> }) {
+  const p = (f: string): Path => ["devices", device, "interfaces", index, f];
+  const readOnly = useUiStore((s) => s.mode === "view");
+  return (
+    <div className="flex flex-col gap-2 rounded-md border p-2">
+      <div className="flex items-end gap-1">
+        <div className="flex-1">
+          <TextField
+            label="名前 (name)"
+            value={iface.name}
+            onCommit={(v) => v !== "" && apply(renameInterface(doc(), device, index, v))}
+          />
+        </div>
+        {!readOnly && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="IF を削除"
+            onClick={() => apply([{ op: "remove", pointer: pointer("devices", device, "interfaces", index) }])}
+          >
+            <Trash2 />
+          </Button>
+        )}
+      </div>
+      <TextField label="IPv4" value={iface.ipv4} onCommit={set(p("ipv4"))} />
+      <TextField label="IPv6" value={iface.ipv6} onCommit={set(p("ipv6"))} />
+      <TextField label="LAG" value={iface.lag} onCommit={set(p("lag"))} />
+      <CheckField label="管理用 (mgmt)" value={iface.mgmt} onChange={set(p("mgmt"))} />
+      <TextField label="補足 (description)" value={iface.description} onCommit={set(p("description"))} />
+    </div>
+  );
+}
+
+function AddInterface({ deviceId }: { deviceId: string | undefined }) {
+  const [name, setName] = useState("");
+  const readOnly = useUiStore((s) => s.mode === "view");
+  if (readOnly || deviceId === undefined) return null;
+  const add = () => {
+    if (name.trim() === "") return;
+    apply(declareInterfaces(doc(), [{ device: deviceId, interface: name.trim() }]));
+    setName("");
+  };
+  return (
+    <div className="flex gap-1">
+      <Input className="h-8" placeholder="IF 名" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+      <Button variant="outline" size="sm" onClick={add}>
+        追加
+      </Button>
+    </div>
+  );
+}
+
+function DeviceProps({ index, device, value }: { index: number; device: Record<string, unknown>; value: unknown }) {
+  const p = (f: string): Path => ["devices", index, f];
+  const siteIds = items(value, "sites").flatMap((s) => (isObject(s) && str(s.id) ? [str(s.id)!] : []));
+  return (
+    <Section title="機器">
+      <IdField collection="devices" index={index} value={device.id} />
+      <SelectField
+        label="役割 (role)"
+        value={device.role}
+        options={DEVICE_ROLES.map((r) => ({ value: r, label: `${ROLE_LABEL[r]} (${r})` }))}
+        onChange={set(p("role"))}
+        testId="prop-role"
+      />
+      <SelectField label="拠点 (site)" value={device.site} options={siteIds.map((s) => ({ value: s, label: s }))} onChange={set(p("site"))} testId="prop-site" />
+      <TextField label="機種 (platform)" value={device.platform} onCommit={set(p("platform"))} />
+      <TextField label="冗長グループ (redundancy_group)" value={device.redundancy_group} onCommit={set(p("redundancy_group"))} />
+      <TextField label="補足 (description)" value={device.description} onCommit={set(p("description"))} />
+      <h3 className="pt-2 text-xs font-semibold text-muted-foreground">インターフェース</h3>
+      {arr(device.interfaces).map((f, i) =>
+        isObject(f) ? <InterfaceProps key={`${i}:${asText(f.name)}`} device={index} index={i} iface={f} /> : null,
+      )}
+      <AddInterface deviceId={str(device.id)} />
+    </Section>
+  );
+}
+
+function CloudProps({ index, cloud }: { index: number; cloud: Record<string, unknown> }) {
+  const p = (f: string): Path => ["clouds", index, f];
+  return (
+    <Section title="クラウド">
+      <IdField collection="clouds" index={index} value={cloud.id} />
+      <TextField label="名前 (name)" value={cloud.name} onCommit={set(p("name"))} testId="prop-name" />
+      <SelectField
+        label="種別 (kind)"
+        value={cloud.kind}
+        options={Object.entries(CLOUD_KIND_LABEL).map(([k, l]) => ({ value: k, label: `${l} (${k})` }))}
+        onChange={set(p("kind"))}
+      />
+      <TextField label="補足 (description)" value={cloud.description} onCommit={set(p("description"))} />
+    </Section>
+  );
+}
+
+function endpointText(ep: unknown): string {
+  if (!isObject(ep)) return asText(ep);
+  if (ep.unknown === true) return "?（接続先不明）";
+  if (ep.cloud !== undefined) return `☁ ${asText(ep.cloud)}`;
+  return `${asText(ep.device)} : ${asText(ep.interface)}`;
+}
+
+function LinkProps({ index, link }: { index: number; link: Record<string, unknown> }) {
+  const p = (f: string): Path => ["links", index, f];
+  const eps = arr(link.endpoints);
+  return (
+    <Section title="線">
+      <SelectField
+        label="種類 (type)"
+        value={link.type}
+        options={Object.entries(LINK_TYPE_LABEL).map(([k, l]) => ({ value: k, label: `${l} (${k})` }))}
+        onChange={set(p("type"))}
+        testId="prop-link-type"
+      />
+      <div className="flex flex-col gap-1 text-sm">
+        <span className="text-xs text-muted-foreground">両端 (endpoints)</span>
+        <span>{endpointText(eps[0])}</span>
+        <span>{endpointText(eps[1])}</span>
+      </div>
+      {(link.type === "cable" || link.label !== undefined) && <TextField label="ラベル (label)" value={link.label} onCommit={set(p("label"))} />}
+      {(link.type === "cable" || link.speed !== undefined) && <TextField label="速度 (speed)" value={link.speed} onCommit={set(p("speed"))} />}
+      {(link.type === "cable" || link.media !== undefined) && <TextField label="媒体 (media)" value={link.media} onCommit={set(p("media"))} />}
+      <TextField label="補足 (description)" value={link.description} onCommit={set(p("description"))} />
+    </Section>
+  );
+}
+
+export function Properties({ graph }: { graph: Graph }) {
+  const value = useDocumentStore((s) => s.document);
+  const selected = useUiStore((s) => s.selected);
+
+  let body: React.ReactNode = <NetworkProps value={value} />;
+  if (selected !== null) {
+    const node = graph.nodes.find((n) => n.key === selected);
+    const at = resolveKey(value, selected);
+    const item = at ? items(value, at.collection)[at.index] : undefined;
+    if (node?.kind === "unknown") {
+      body = <p className="text-sm text-muted-foreground">{node.link < 0 ? "つながっていない ? は保存されません。機器から線をつなぐと、その端が接続先不明になります。" : "接続先不明の端です。? から機器へ線を引き直すと、その機器の IF に置き換わります。"}</p>;
+    } else if (at && isObject(item)) {
+      body =
+        at.collection === "sites" ? <SiteProps index={at.index} site={item} /> :
+        at.collection === "devices" ? <DeviceProps index={at.index} device={item} value={value} /> :
+        at.collection === "clouds" ? <CloudProps index={at.index} cloud={item} /> :
+        <LinkProps index={at.index} link={item} />;
+    }
+  }
+  return (
+    <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l p-3" aria-label="プロパティ" data-testid="properties">
+      {body}
+    </aside>
+  );
+}

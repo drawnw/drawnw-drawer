@@ -1,0 +1,119 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const node = (page: Page, key: string) => page.locator(`.react-flow__node[data-id="${key}"]`);
+const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __drawnw: { yaml(): string } }).__drawnw.yaml());
+
+/** Drops a part into a site frame, in its top-left margin (devices may cover the centre). */
+async function dropInto(page: Page, part: string, site: string) {
+  await page.getByTestId(`part-${part}`).dragTo(node(page, site), { targetPosition: { x: 12, y: 48 } });
+}
+
+/** The node's box once it has stopped moving (layout and viewport fitting are asynchronous). */
+async function settledBox(page: Page, key: string) {
+  let prev = await node(page, key).boundingBox();
+  for (;;) {
+    await page.waitForTimeout(100);
+    const box = await node(page, key).boundingBox();
+    if (box && prev && box.x === prev.x && box.y === prev.y && box.width === prev.width) return box;
+    prev = box;
+  }
+}
+
+async function drawLine(page: Page, from: string, to: string) {
+  await settledBox(page, from);
+  await node(page, from).hover();
+  const grip = node(page, from).locator(".grip");
+  await grip.hover();
+  await page.mouse.down();
+  const box = await settledBox(page, to);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3, { steps: 10 });
+  await page.mouse.up();
+}
+
+test("place a site and two devices, connect them, and name the interfaces", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-site").click();
+  await expect(node(page, "site:site-1")).toBeVisible();
+
+  await dropInto(page, "router", "site:site-1");
+  await expect(node(page, "device:router-1")).toBeVisible();
+  await dropInto(page, "l3switch", "site:site-1");
+  await expect(node(page, "device:l3switch-1")).toBeVisible();
+
+  await drawLine(page, "device:router-1", "device:l3switch-1");
+  await page.getByTestId("if-name-0").fill("ge0");
+  await page.getByTestId("if-name-1").fill("ge1");
+  await page.getByTestId("if-ok").click();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+
+  expect(await yaml(page)).toBe(
+    [
+      'drawnw: "0.1"',
+      "network:",
+      "  name: network",
+      "",
+      "sites:",
+      "  - id: site-1",
+      "    name: site-1",
+      "",
+      "devices:",
+      "  - id: router-1",
+      "    site: site-1",
+      "    role: router",
+      "    interfaces:",
+      "      - name: ge0",
+      "  - id: l3switch-1",
+      "    site: site-1",
+      "    role: l3switch",
+      "    interfaces:",
+      "      - name: ge1",
+      "",
+      "links:",
+      "  - type: cable",
+      "    endpoints:",
+      "      - { device: router-1, interface: ge0 }",
+      "      - { device: l3switch-1, interface: ge1 }",
+      "",
+    ].join("\n"),
+  );
+  await expect(page.getByTestId("status")).toContainText("エラー 0 件");
+  await node(page, "device:router-1").click();
+  await page.screenshot({ path: "test-results/edit.png" });
+});
+
+test("a ? becomes an unknown endpoint, and deleting the device removes its line", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-site").click();
+  await dropInto(page, "router", "site:site-1");
+  await page.getByTestId("part-unknown").click();
+  await expect(node(page, "loose:1")).toBeVisible();
+
+  await drawLine(page, "device:router-1", "loose:1");
+  await page.getByTestId("if-name-0").fill("wan");
+  await page.getByTestId("if-ok").click();
+  await expect(node(page, "unknown:router-1/wan")).toBeVisible();
+  await expect(node(page, "loose:1")).toHaveCount(0);
+  expect(await yaml(page)).toContain("- { device: router-1, interface: wan }\n      - { unknown: true }");
+
+  await node(page, "device:router-1").click();
+  await page.keyboard.press("Delete");
+  await expect(node(page, "device:router-1")).toHaveCount(0);
+  expect(await yaml(page)).not.toContain("endpoints");
+});
+
+test("renaming a device id updates the links", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-site").click();
+  await dropInto(page, "router", "site:site-1");
+  await dropInto(page, "router", "site:site-1");
+  await drawLine(page, "device:router-1", "device:router-2");
+  await page.getByTestId("if-name-0").fill("a");
+  await page.getByTestId("if-name-1").fill("b");
+  await page.getByTestId("if-ok").click();
+
+  await node(page, "device:router-1").click();
+  await page.getByTestId("prop-id").fill("hq-rt01");
+  await page.getByTestId("prop-id").press("Enter");
+  await expect(node(page, "device:hq-rt01")).toBeVisible();
+  expect(await yaml(page)).toContain("- { device: hq-rt01, interface: a }");
+});

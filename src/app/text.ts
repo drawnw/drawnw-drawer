@@ -11,5 +11,8 @@ export const T = {
   layoutFailed: "配置を計算できません",
   coreFailed: (msg: string) => `drawnw-core を読み込めません: ${msg}`,
   checking: "検査中…",
+  cannotConnect: "ID のない機器・クラウドや、参照先のない端にはつなげません",
+  gripTitle: "ドラッグして線を引く",
+  looseUnknown: "つながっていない ? は保存されません",
   problems: (errors: number, warnings: number) => `エラー ${errors} 件 / 警告 ${warnings} 件`,
 };

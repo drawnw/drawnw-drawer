@@ -1,9 +1,8 @@
-import { Background, Controls, ReactFlow, ReactFlowProvider } from "@xyflow/react";
+import { ReactFlowProvider } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { FolderOpen } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { edgeTypes, nodeTypes } from "@/diagram/types";
 import { useDiagram } from "@/diagram/useDiagram";
 import { openFiles } from "@/io/open";
 import { isObject } from "@/model/draft";
@@ -11,6 +10,12 @@ import { useDiagnosticsStore } from "@/store/diagnostics";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
 import { T } from "./text";
+import { InterfaceDialog } from "@/panels/InterfaceDialog";
+import { LinkTypePicker } from "@/panels/LinkTypePicker";
+import { Parts } from "@/panels/Parts";
+import { Properties } from "@/panels/Properties";
+import { Canvas } from "./Canvas";
+import { toYaml } from "@/core/yaml";
 import { useCheck } from "./useCheck";
 
 function networkName(doc: unknown): string {
@@ -26,7 +31,8 @@ function Header() {
       <h1 className="truncate text-base font-semibold" data-testid="network-name">
         {name}
       </h1>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-4">
+        <LinkTypePicker />
         <input
           ref={input}
           type="file"
@@ -66,39 +72,20 @@ function StatusBar() {
   );
 }
 
-function Canvas() {
-  const { nodes, edges } = useDiagram();
+function Workspace() {
+  const { nodes, edges, graph } = useDiagram();
+  const editing = useUiStore((s) => s.mode === "edit");
   return (
-    <div
-      className="relative min-h-0 flex-1"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        void openFiles([...e.dataTransfer.files]);
-      }}
-    >
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        fitView
-        minZoom={0.1}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background />
-        <Controls showInteractive={false} />
-      </ReactFlow>
-      {nodes.length === 0 && (
-        <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-          {T.dropHint}
-        </p>
-      )}
+    <div className="flex min-h-0 flex-1">
+      {editing && <Parts />}
+      <Canvas nodes={nodes} edges={edges} graph={graph} />
+      <Properties graph={graph} />
     </div>
   );
 }
+
+// For tests and debugging in the browser console: the YAML of the current document.
+(window as unknown as { __drawnw: unknown }).__drawnw = { yaml: () => toYaml(useDocumentStore.getState().document) };
 
 export function App() {
   useCheck();
@@ -106,9 +93,10 @@ export function App() {
     <ReactFlowProvider>
       <div className="flex h-screen flex-col bg-background text-foreground">
         <Header />
-        <Canvas />
+        <Workspace />
         <StatusBar />
       </div>
+      <InterfaceDialog />
     </ReactFlowProvider>
   );
 }

@@ -11,6 +11,7 @@ import {
   reconnect,
   removeItem,
   renameId,
+  renameInterface,
   setField,
 } from "./ops";
 
@@ -175,5 +176,18 @@ describe("setField", () => {
     });
     expect(applyOps(doc, setField(doc, ["devices", 0, "platform"], ""))).toEqual({ devices: [{ id: "d" }] });
     expect(setField(doc, ["devices", 0, "role"], "")).toEqual([]);
+  });
+});
+
+describe("renameInterface", () => {
+  it("renames the interface and the endpoints on that device", () => {
+    const doc = {
+      devices: [{ id: "a", interfaces: [{ name: "e0" }] }, { id: "b", interfaces: [{ name: "e0" }] }],
+      links: [{ endpoints: [{ device: "a", interface: "e0" }, { device: "b", interface: "e0" }] }],
+    };
+    expect(applyOps(doc, renameInterface(doc, 0, 0, "ge0"))).toEqual({
+      devices: [{ id: "a", interfaces: [{ name: "ge0" }] }, { id: "b", interfaces: [{ name: "e0" }] }],
+      links: [{ endpoints: [{ device: "a", interface: "ge0" }, { device: "b", interface: "e0" }] }],
+    });
   });
 });

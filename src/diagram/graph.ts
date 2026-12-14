@@ -17,7 +17,10 @@ export interface SiteFrame {
 export type GraphNode =
   | { kind: "device"; key: string; index: number; id?: string; role?: string; label: string; parent: string; ports: string[] }
   | { kind: "cloud"; key: string; index: number; id?: string; label: string; cloudKind?: string }
-  /** "?": one per `{ unknown: true }` endpoint, next to the other end. */
+  /**
+   * "?": one per `{ unknown: true }` endpoint, next to the other end; or a "?"
+   * placed from the parts list and not connected yet (`link` -1, not saved).
+   */
   | { kind: "unknown"; key: string; link: number; end: number; parent?: string }
   /** The end of a link whose endpoint refers to nothing, or is malformed. */
   | { kind: "missing"; key: string; link: number; end: number; ref?: string; parent?: string };
@@ -39,7 +42,7 @@ export interface Graph {
   edges: GraphEdge[];
 }
 
-export function toGraph(doc: unknown): Graph {
+export function toGraph(doc: unknown, looseUnknowns: readonly string[] = []): Graph {
   const siteKeys = itemKeys(doc, "site");
   const sites: SiteFrame[] = items(doc, "sites").map((s, i) => {
     const id = isObject(s) ? str(s.id) : undefined;
@@ -125,5 +128,6 @@ export function toGraph(doc: unknown): Graph {
   if (devices.some((d) => d.parent === UNASSIGNED) || extra.some((n) => "parent" in n && n.parent === UNASSIGNED)) {
     sites.push({ key: UNASSIGNED, index: -1, label: "" });
   }
-  return { sites, nodes: [...devices, ...clouds, ...extra], edges };
+  const loose: GraphNode[] = looseUnknowns.map((key) => ({ kind: "unknown", key, link: -1, end: -1 }));
+  return { sites, nodes: [...devices, ...clouds, ...extra, ...loose], edges };
 }

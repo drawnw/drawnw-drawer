@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemKeys, readEndpoint, unknownKeys } from "./keys";
+import { itemKeys, readEndpoint, resolveKey, unknownKeys } from "./keys";
 
 describe("itemKeys", () => {
   it("uses the id when unique, the index otherwise", () => {
@@ -57,5 +57,18 @@ describe("unknownKeys", () => {
       "3/1": "unknown@3/1",
       "4/0": "unknown@4/0",
     });
+  });
+});
+
+describe("resolveKey", () => {
+  const doc = { sites: [{ id: "s" }], devices: [{ id: "a" }, { id: "a" }, { id: "b" }], links: [{}] };
+  it("finds items by key", () => {
+    expect(resolveKey(doc, "site:s")).toEqual({ collection: "sites", index: 0 });
+    expect(resolveKey(doc, "device@1")).toEqual({ collection: "devices", index: 1 });
+    expect(resolveKey(doc, "device:b")).toEqual({ collection: "devices", index: 2 });
+    expect(resolveKey(doc, "link:0")).toEqual({ collection: "links", index: 0 });
+  });
+  it("returns null for keys that point nowhere", () => {
+    for (const k of ["device:a", "device:z", "link:1", "unknown:a/e0", "site:?", "cloud@0"]) expect(resolveKey(doc, k)).toBeNull();
   });
 });

@@ -89,3 +89,9 @@ it("puts clouds above the sites they connect", async () => {
   const { pos } = await layout(doc);
   expect(pos.get("cloud:c")!.y).toBeLessThan(pos.get("site:a")!.y);
 });
+
+it("gives an empty site frame a size", async () => {
+  const { pos } = await layout({ sites: [{ id: "a" }] });
+  expect(pos.get("site:a")!.width).toBeGreaterThanOrEqual(200);
+  expect(pos.get("site:a")!.height).toBeGreaterThanOrEqual(140);
+});

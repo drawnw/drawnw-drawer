@@ -1,0 +1,37 @@
+import { placePart } from "@/app/actions";
+import { DeviceIcon } from "@/diagram/icons";
+import { PART_MIME, PARTS } from "./partList";
+
+/** The parts list: drag a part onto the canvas, or click to add it. */
+export function Parts() {
+  return (
+    <aside className="flex w-48 shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-2" aria-label="部品">
+      <h2 className="px-2 pb-1 text-xs font-semibold text-muted-foreground">部品</h2>
+      {PARTS.map(({ part, label }) => (
+        <button
+          key={label}
+          type="button"
+          draggable
+          data-testid={`part-${part.kind === "device" ? part.role : part.kind}`}
+          onDragStart={(e) => {
+            e.dataTransfer.setData(PART_MIME, JSON.stringify(part));
+            e.dataTransfer.effectAllowed = "copy";
+          }}
+          onClick={() => placePart(part, undefined)}
+          className="flex cursor-grab items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
+        >
+          <span className="flex w-8 justify-center">
+            {part.kind === "device" ? (
+              <span className="scale-75">
+                <DeviceIcon role={part.role} />
+              </span>
+            ) : (
+              <span className="text-base">{part.kind === "site" ? "▭" : part.kind === "cloud" ? "☁" : "?"}</span>
+            )}
+          </span>
+          {label}
+        </button>
+      ))}
+    </aside>
+  );
+}

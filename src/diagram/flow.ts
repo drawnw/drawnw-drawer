@@ -21,6 +21,8 @@ export interface CloudData extends Record<string, unknown> {
 export interface EndData extends Record<string, unknown> {
   /** For missing ends: the id that refers to nothing. */
   ref?: string;
+  /** For a "?" not connected yet (not saved). */
+  loose?: boolean;
 }
 
 export type SiteNode = Node<SiteData, "site">;
@@ -38,12 +40,18 @@ export type FlowEdge = Edge<LinkData>;
 /** Handle id of a port, or of the top / bottom handle of a node without ports. */
 export const portHandle = (name: string) => `p:${name}`;
 export const sideHandle = (side: Side) => `s:${side}`;
+/** Handle id of the grip lines are drawn from. */
+export const GRIP = "grip";
 
 function parentOf(n: GraphNode): string | undefined {
   return n.kind === "cloud" ? undefined : n.parent;
 }
 
-export function toFlow(graph: Graph, positions: Positions): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function toFlow(
+  graph: Graph,
+  positions: Positions,
+  selected: string | null = null,
+): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const siteKeys = new Set(graph.sites.map((s) => s.key));
   const parent = new Map<string, string | undefined>();
   for (const n of graph.nodes) {
@@ -78,12 +86,20 @@ export function toFlow(graph: Graph, positions: Positions): { nodes: FlowNode[];
       data: { label: s.label, unassigned: s.key === UNASSIGNED },
       zIndex: -1,
       selectable: s.key !== UNASSIGNED,
+      selected: s.key === selected,
     });
   }
   for (const n of graph.nodes) {
     const b = positions.get(n.key);
     if (!b) continue;
-    const common = { id: n.key, position: { x: b.x, y: b.y }, width: b.width, height: b.height, parentId: parent.get(n.key) };
+    const common = {
+      id: n.key,
+      position: { x: b.x, y: b.y },
+      width: b.width,
+      height: b.height,
+      parentId: parent.get(n.key),
+      selected: n.key === selected,
+    };
     switch (n.kind) {
       case "device":
         nodes.push({
@@ -96,7 +112,7 @@ export function toFlow(graph: Graph, positions: Positions): { nodes: FlowNode[];
         nodes.push({ ...common, type: "cloud", data: { label: n.label, cloudKind: n.cloudKind } });
         break;
       case "unknown":
-        nodes.push({ ...common, type: "unknown", data: {} });
+        nodes.push({ ...common, type: "unknown", data: { loose: n.link < 0 } });
         break;
       case "missing":
         nodes.push({ ...common, type: "missing", data: { ref: n.ref } });
@@ -112,6 +128,7 @@ export function toFlow(graph: Graph, positions: Positions): { nodes: FlowNode[];
     targetHandle: e.targetPort !== undefined ? portHandle(e.targetPort) : sideHandle(sideTowards(e.target, e.source)),
     type: "link",
     data: { linkType: e.type },
+    selected: e.key === selected,
   }));
   return { nodes, edges };
 }
