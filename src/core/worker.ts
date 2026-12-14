@@ -6,6 +6,8 @@ const ready = init();
 
 const api: CoreApi = {
   version: () => core.version(),
+  parse: (src, lang) => core.parse(src, lang),
+  check: (src, lang) => core.check(src, lang),
 };
 
 self.onmessage = async (e: MessageEvent<Request>) => {
