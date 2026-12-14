@@ -4,6 +4,7 @@ import type { EndpointInput, LinkType } from "@/model/ops";
 
 export type Mode = "edit" | "view";
 export type SidePanel = "properties" | "circuits" | "segments";
+export type CenterView = "diagram" | "yaml";
 
 export interface UiState {
   mode: Mode;
@@ -25,6 +26,8 @@ export interface UiState {
   panel: SidePanel;
   /** Whether the problems list is open. */
   problemsOpen: boolean;
+  /** The diagram or the YAML tab. */
+  view: CenterView;
 
   setMode(mode: Mode): void;
   select(key: string | null): void;
@@ -37,6 +40,7 @@ export interface UiState {
   requestFit(): void;
   setPanel(panel: SidePanel): void;
   setProblemsOpen(open: boolean): void;
+  setView(view: CenterView): void;
 }
 
 /** One end of a link being drawn. Device ends get their interface name in the dialog. */
@@ -64,8 +68,9 @@ export const useUiStore = create<UiState>()((set) => ({
   fitRequest: 0,
   panel: "properties",
   problemsOpen: false,
+  view: "diagram",
 
-  setMode: (mode) => set({ mode }),
+  setMode: (mode) => set(mode === "view" ? { mode, pendingLink: null } : { mode }),
   // Selecting an element shows its properties.
   select: (selected) => set(selected === null ? { selected } : { selected, panel: "properties" }),
   setLinkType: (linkType) => set({ linkType }),
@@ -86,4 +91,5 @@ export const useUiStore = create<UiState>()((set) => ({
   requestFit: () => set((s) => ({ fitRequest: s.fitRequest + 1 })),
   setPanel: (panel) => set({ panel }),
   setProblemsOpen: (problemsOpen) => set({ problemsOpen }),
+  setView: (view) => set({ view }),
 }));

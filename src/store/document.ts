@@ -20,6 +20,8 @@ export interface DocumentState {
   document: unknown;
   layout: LayoutHints;
   source: Source | null;
+  /** Content and hints as last opened or exported, to warn before leaving with changes. */
+  saved: { document: unknown; layout: LayoutHints };
 
   apply(ops: readonly DocOp[]): void;
   setLayout(layout: LayoutHints): void;
@@ -27,6 +29,7 @@ export interface DocumentState {
   update(ops: readonly DocOp[], layout: LayoutHints): void;
   /** Starts over from a loaded file (or a new document when `source` is null). History is cleared. */
   reset(document: unknown, source: Source | null, layout?: LayoutHints): void;
+  markSaved(): void;
 }
 
 export const useDocumentStore = create<DocumentState>()(
@@ -35,6 +38,7 @@ export const useDocumentStore = create<DocumentState>()(
       document: emptyDocument(),
       layout: emptyHints(),
       source: null,
+      saved: { document: emptyDocument(), layout: emptyHints() },
 
       apply(ops) {
         if (ops.length === 0) return;
@@ -47,12 +51,15 @@ export const useDocumentStore = create<DocumentState>()(
         set((s) => ({ document: ops.length > 0 ? applyOps(s.document, ops) : s.document, layout }));
       },
       reset(document, source, layout = emptyHints()) {
-        set({ document, source, layout });
+        set({ document, source, layout, saved: { document, layout } });
         useDocumentStore.temporal.getState().clear();
+      },
+      markSaved() {
+        set((s) => ({ saved: { document: s.document, layout: s.layout } }));
       },
     }),
     {
-      // Only content and hints are history; `source` belongs to the loaded file.
+      // Only content and hints are history; `source` and `saved` belong to the files.
       partialize: (s) => ({ document: s.document, layout: s.layout }),
       equality: (a, b) => a.document === b.document && a.layout === b.layout,
     },
@@ -68,4 +75,9 @@ export const redo = () => useDocumentStore.temporal.getState().redo();
  */
 export function isUnchanged(s: Pick<DocumentState, "document" | "source">): boolean {
   return s.source !== null && jsonEqual(s.document, s.source.value);
+}
+
+/** True when there are changes not opened from or written to a file. */
+export function isDirty(s: Pick<DocumentState, "document" | "layout" | "saved">): boolean {
+  return !jsonEqual(s.document, s.saved.document) || !jsonEqual(s.layout, s.saved.layout);
 }

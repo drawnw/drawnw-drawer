@@ -16,6 +16,7 @@ function useFocus(graph: Graph) {
   const { fitView } = useReactFlow();
   return (d: Diagnostic) => {
     const ui = useUiStore.getState();
+    ui.setView("diagram");
     const t = targetOf(useDocumentStore.getState().document, d.pointer);
     switch (t.kind) {
       case "node":
