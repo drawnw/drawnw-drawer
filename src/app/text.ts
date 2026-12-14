@@ -1,4 +1,5 @@
-// Text shown in the UI, in one place (the UI language is still to be decided).
+// Text shown in the UI, in one place. The UI is in Japanese only; check
+// messages come from drawnw-core in the browser's language.
 export const T = {
   appName: "drawnw drawer",
   open: "開く",
