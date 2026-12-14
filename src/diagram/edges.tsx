@@ -11,5 +11,6 @@ const STYLE: Record<string, React.CSSProperties> = {
 export function Link({ sourceX, sourceY, targetX, targetY, data, selected }: EdgeProps<FlowEdge>) {
   const [path] = getStraightPath({ sourceX, sourceY, targetX, targetY });
   const style = (data?.linkType !== undefined && STYLE[data.linkType]) || { strokeWidth: 2, strokeDasharray: "2 3" };
-  return <BaseEdge path={path} style={{ ...style, stroke: selected ? "var(--ring)" : "var(--edge)" }} />;
+  const stroke = data?.severity ? `var(--diag-${data.severity})` : selected ? "var(--ring)" : "var(--edge)";
+  return <BaseEdge path={path} style={{ ...style, stroke }} />;
 }

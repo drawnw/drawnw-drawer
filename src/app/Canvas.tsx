@@ -17,6 +17,8 @@ import type { FlowEdge, FlowNode } from "@/diagram/flow";
 import { openFiles } from "@/io/open";
 import { type DropResult, dropNode } from "@/layout/drag";
 import type { Positions } from "@/layout/elk";
+import { SegmentRegions } from "@/diagram/SegmentRegions";
+import { Legend } from "@/panels/Legend";
 import { useDocumentStore } from "@/store/document";
 import { readPart } from "@/panels/partList";
 import { useUiStore } from "@/store/ui";
@@ -150,6 +152,8 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       >
         <Background />
         <Controls showInteractive={false} />
+        <SegmentRegions graph={graph} positions={positions} />
+        <Legend />
         {marker && (
           <ViewportPortal>
             <div

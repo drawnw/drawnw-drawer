@@ -3,6 +3,7 @@ import { create } from "zustand";
 import type { EndpointInput, LinkType } from "@/model/ops";
 
 export type Mode = "edit" | "view";
+export type SidePanel = "properties" | "circuits" | "segments";
 
 export interface UiState {
   mode: Mode;
@@ -20,6 +21,10 @@ export interface UiState {
   pendingLink: PendingLink | null;
   /** Bumped to fit the whole diagram in view once it is laid out (e.g. after opening a file). */
   fitRequest: number;
+  /** Tab of the right-hand panel. */
+  panel: SidePanel;
+  /** Whether the problems list is open. */
+  problemsOpen: boolean;
 
   setMode(mode: Mode): void;
   select(key: string | null): void;
@@ -30,6 +35,8 @@ export interface UiState {
   removeLooseUnknowns(keys: string[]): void;
   setPendingLink(pending: PendingLink | null): void;
   requestFit(): void;
+  setPanel(panel: SidePanel): void;
+  setProblemsOpen(open: boolean): void;
 }
 
 /** One end of a link being drawn. Device ends get their interface name in the dialog. */
@@ -55,9 +62,12 @@ export const useUiStore = create<UiState>()((set) => ({
   looseUnknowns: [],
   pendingLink: null,
   fitRequest: 0,
+  panel: "properties",
+  problemsOpen: false,
 
   setMode: (mode) => set({ mode }),
-  select: (selected) => set({ selected }),
+  // Selecting an element shows its properties.
+  select: (selected) => set(selected === null ? { selected } : { selected, panel: "properties" }),
   setLinkType: (linkType) => set({ linkType }),
   toggleSegment: (id) =>
     set((s) => ({
@@ -74,4 +84,6 @@ export const useUiStore = create<UiState>()((set) => ({
   removeLooseUnknowns: (keys) => set((s) => ({ looseUnknowns: s.looseUnknowns.filter((k) => !keys.includes(k)) })),
   setPendingLink: (pendingLink) => set({ pendingLink }),
   requestFit: () => set((s) => ({ fitRequest: s.fitRequest + 1 })),
+  setPanel: (panel) => set({ panel }),
+  setProblemsOpen: (problemsOpen) => set({ problemsOpen }),
 }));

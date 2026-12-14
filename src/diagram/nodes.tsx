@@ -10,8 +10,20 @@ import { CloudShape, DeviceIcon } from "./icons";
 const POSITION: Record<Side, Position> = { top: Position.Top, bottom: Position.Bottom };
 
 /** A source and a target handle on the same spot, so a link can start or end there. */
-function Port({ id, side, style, hidden }: { id: string; side: Side; style?: React.CSSProperties; hidden?: boolean }) {
-  const className = hidden ? "port port-hidden" : "port";
+function Port({
+  id,
+  side,
+  style,
+  hidden,
+  severity,
+}: {
+  id: string;
+  side: Side;
+  style?: React.CSSProperties;
+  hidden?: boolean;
+  severity?: string;
+}) {
+  const className = cn("port", hidden && "port-hidden", severity && `port-${severity}`);
   return (
     <>
       <Handle id={id} type="source" position={POSITION[side]} style={style} className={className} />
@@ -60,7 +72,13 @@ export function Device({ data, selected }: NodeProps<DeviceNode>) {
       <div className="max-w-full truncate px-1 text-xs text-[var(--node-text)]">{data.label}</div>
       {(["top", "bottom"] as const).map((side) =>
         bySide(side).map((p, i, all) => (
-          <Port key={p.name} id={portHandle(p.name)} side={side} style={{ left: `${((i + 1) / (all.length + 1)) * 100}%` }} />
+          <Port
+            key={p.name}
+            id={portHandle(p.name)}
+            side={side}
+            severity={p.severity}
+            style={{ left: `${((i + 1) / (all.length + 1)) * 100}%` }}
+          />
         )),
       )}
       {(["top", "bottom"] as const).map((side) =>

@@ -8,7 +8,7 @@ import type { DocOp } from "@/model/docop";
 import { arr, isObject, items, str } from "@/model/draft";
 import { itemKeys, resolveKey } from "@/model/keys";
 import { CLOUD_KIND_LABEL, LINK_TYPE_LABEL, ROLE_LABEL } from "@/model/labels";
-import { DEVICE_ROLES, declareInterfaces, renameId, renameInterface, setField } from "@/model/ops";
+import { addCircuit, DEVICE_ROLES, declareInterfaces, renameId, renameInterface, setField } from "@/model/ops";
 import { pointer } from "@/model/docop";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
@@ -100,7 +100,30 @@ function InterfaceProps({ device, index, iface }: { device: number; index: numbe
       <TextField label="IPv6" value={iface.ipv6} onCommit={set(p("ipv6"))} />
       <TextField label="LAG" value={iface.lag} onCommit={set(p("lag"))} />
       <CheckField label="管理用 (mgmt)" value={iface.mgmt} onChange={set(p("mgmt"))} />
+      <InterfaceSegments device={device} index={index} iface={iface} />
       <TextField label="補足 (description)" value={iface.description} onCommit={set(p("description"))} />
+    </div>
+  );
+}
+
+/** Assigning an interface to segments. */
+function InterfaceSegments({ device, index, iface }: { device: number; index: number; iface: Record<string, unknown> }) {
+  const value = useDocumentStore((s) => s.document);
+  const ids = items(value, "segments").flatMap((g) => (isObject(g) && str(g.id) ? [str(g.id)!] : []));
+  const current = arr(iface.segments);
+  // Ids that are not segments are kept and shown (the checker reports them).
+  const all = [...ids, ...current.filter((x): x is string => typeof x === "string" && !ids.includes(x))];
+  if (all.length === 0) return null;
+  const toggle = (id: string, on: boolean | undefined) => {
+    const next = on ? [...current, id] : current.filter((x) => x !== id);
+    apply(setField(doc(), ["devices", device, "interfaces", index, "segments"], next.length > 0 ? next : undefined));
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-muted-foreground">セグメント (segments)</span>
+      {all.map((id) => (
+        <CheckField key={id} label={id} value={current.includes(id)} onChange={(on) => toggle(id, on)} />
+      ))}
     </div>
   );
 }
@@ -186,6 +209,7 @@ function LinkProps({ index, link }: { index: number; link: Record<string, unknow
         onChange={set(p("type"))}
         testId="prop-link-type"
       />
+      {(link.type === "carrier" || link.circuit !== undefined) && <LinkCircuit index={index} link={link} />}
       <div className="flex flex-col gap-1 text-sm">
         <span className="text-xs text-muted-foreground">両端 (endpoints)</span>
         <span>{endpointText(eps[0])}</span>
@@ -196,6 +220,36 @@ function LinkProps({ index, link }: { index: number; link: Record<string, unknow
       {(link.type === "cable" || link.media !== undefined) && <TextField label="媒体 (media)" value={link.media} onCommit={set(p("media"))} />}
       <TextField label="補足 (description)" value={link.description} onCommit={set(p("description"))} />
     </Section>
+  );
+}
+
+/** The circuit of a carrier link: pick one, or create one on the spot. */
+function LinkCircuit({ index, link }: { index: number; link: Record<string, unknown> }) {
+  const value = useDocumentStore((s) => s.document);
+  const readOnly = useUiStore((s) => s.mode === "view");
+  const ids = items(value, "circuits").flatMap((c) => (isObject(c) && str(c.id) ? [str(c.id)!] : []));
+  const create = () => {
+    const r = addCircuit(doc());
+    apply([...r.ops, { op: "set", pointer: pointer("links", index, "circuit"), value: r.id }]);
+    useUiStore.getState().setPanel("circuits");
+  };
+  return (
+    <div className="flex items-end gap-1">
+      <div className="flex-1">
+        <SelectField
+          label="回線 (circuit)"
+          value={link.circuit}
+          options={ids.map((id) => ({ value: id, label: id }))}
+          onChange={set(["links", index, "circuit"])}
+          testId="prop-circuit"
+        />
+      </div>
+      {!readOnly && (
+        <Button variant="outline" size="sm" onClick={create} data-testid="new-circuit">
+          新規
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -219,8 +273,8 @@ export function Properties({ graph }: { graph: Graph }) {
     }
   }
   return (
-    <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l p-3" aria-label="プロパティ" data-testid="properties">
+    <div className="flex flex-col gap-4" data-testid="properties">
       {body}
-    </aside>
+    </div>
   );
 }

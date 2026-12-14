@@ -2,6 +2,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { Positions } from "@/layout/elk";
 import { type Graph, type GraphNode, UNASSIGNED } from "./graph";
+import { emptyMarks, type Marks, type Severity } from "./marks";
 
 export type Side = "top" | "bottom";
 
@@ -12,7 +13,7 @@ export interface SiteData extends Record<string, unknown> {
 export interface DeviceData extends Record<string, unknown> {
   label: string;
   role?: string;
-  ports: { name: string; side: Side }[];
+  ports: { name: string; side: Side; severity?: Severity }[];
 }
 export interface CloudData extends Record<string, unknown> {
   label: string;
@@ -34,6 +35,7 @@ export type FlowNode = SiteNode | DeviceNode | CloudNode | UnknownNode | Missing
 
 export interface LinkData extends Record<string, unknown> {
   linkType?: string;
+  severity?: Severity;
 }
 export type FlowEdge = Edge<LinkData>;
 
@@ -51,7 +53,12 @@ export function toFlow(
   graph: Graph,
   positions: Positions,
   selected: string | null = null,
+  marks: Marks = emptyMarks(),
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  const diagClass = (key: string) => {
+    const sev = marks.elements.get(key);
+    return sev ? `diag-${sev}` : undefined;
+  };
   const siteKeys = new Set(graph.sites.map((s) => s.key));
   const parent = new Map<string, string | undefined>();
   for (const n of graph.nodes) {
@@ -87,6 +94,7 @@ export function toFlow(
       zIndex: -1,
       selectable: s.key !== UNASSIGNED,
       selected: s.key === selected,
+      className: diagClass(s.key),
     });
   }
   for (const n of graph.nodes) {
@@ -99,13 +107,19 @@ export function toFlow(
       height: b.height,
       parentId: parent.get(n.key),
       selected: n.key === selected,
+      className: diagClass(n.key),
     };
     switch (n.kind) {
       case "device":
         nodes.push({
           ...common,
           type: "device",
-          data: { label: n.label, role: n.role, ports: n.ports.map((name) => ({ name, side: portSides.get(`${n.key}#${name}`) ?? "bottom" })) },
+          data: { label: n.label, role: n.role, ports: n.ports.map((name) => ({
+            name,
+            side: portSides.get(`${n.key}#${name}`) ?? "bottom",
+            severity: marks.ports.get(`${n.key}#${name}`),
+          })),
+        },
         });
         break;
       case "cloud":
@@ -127,7 +141,7 @@ export function toFlow(
     sourceHandle: e.sourcePort !== undefined ? portHandle(e.sourcePort) : sideHandle(sideTowards(e.source, e.target)),
     targetHandle: e.targetPort !== undefined ? portHandle(e.targetPort) : sideHandle(sideTowards(e.target, e.source)),
     type: "link",
-    data: { linkType: e.type },
+    data: { linkType: e.type, severity: marks.elements.get(e.key) },
     selected: e.key === selected,
   }));
   return { nodes, edges };

@@ -171,3 +171,29 @@
 .react-flow__node.selected .grip {
   opacity: 1;
 }
+
+/* Diagnostics: red for errors, yellow for warnings. */
+:root {
+  --diag-error: oklch(0.58 0.22 27);
+  --diag-warning: oklch(0.75 0.16 75);
+}
+.react-flow__node.diag-error > div {
+  outline: 3px solid var(--diag-error);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.react-flow__node.diag-warning > div {
+  outline: 3px solid var(--diag-warning);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.react-flow .port-error {
+  background: var(--diag-error);
+  width: 10px;
+  height: 10px;
+}
+.react-flow .port-warning {
+  background: var(--diag-warning);
+  width: 10px;
+  height: 10px;
+}
