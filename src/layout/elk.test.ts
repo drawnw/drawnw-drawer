@@ -105,3 +105,29 @@ it("puts a ? one layer below its device when the frame has layers", async () => 
   const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "device:s": { order: 1, layer: 1 } } });
   expect(pos.get("unknown:s/e")!.y).toBeGreaterThan(pos.get("device:s")!.y);
 });
+
+it("keeps linked devices side by side when they are hinted to the same layer", async () => {
+  const ep = (device: string, i: string) => ({ device, interface: i });
+  const doc = {
+    sites: [{ id: "a" }],
+    devices: [{ id: "r", site: "a" }, { id: "s", site: "a" }],
+    links: [{ type: "cable", endpoints: [ep("r", "e0"), ep("s", "e0")] }],
+  };
+  const plain = await layout(doc);
+  expect(plain.pos.get("device:s")!.y).toBeGreaterThan(plain.pos.get("device:r")!.y);
+  const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "device:s": { order: 1, layer: 0 } } });
+  expect(pos.get("device:s")!.y).toBe(pos.get("device:r")!.y);
+  expect(pos.get("device:s")!.x).toBeGreaterThan(pos.get("device:r")!.x);
+});
+
+it("still lays out links between frames whose devices have the same layer number", async () => {
+  const ep = (device: string, i: string) => ({ device, interface: i });
+  const doc = {
+    sites: [{ id: "a" }, { id: "b" }],
+    devices: [{ id: "r", site: "a" }, { id: "s", site: "b" }],
+    clouds: [{ id: "c" }],
+    links: [{ type: "carrier", endpoints: [ep("r", "wan"), { cloud: "c" }] }],
+  };
+  const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "cloud:c": { order: 0, layer: 0 } } });
+  expect(pos.get("cloud:c")!.y).toBeLessThan(pos.get("site:a")!.y);
+});

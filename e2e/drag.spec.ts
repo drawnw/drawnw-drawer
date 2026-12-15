@@ -76,3 +76,24 @@ test("renaming a dragged device keeps its place, and undo restores both", async 
   await expect(node(page, "device:router-2")).toBeVisible();
   expect(await settledBox(page, "device:router-2")).toEqual(placed);
 });
+
+test("a linked device dragged beside the other stays there, joined on the left and right", async ({ page }) => {
+  await setup(page, 1);
+  // Link the two routers: they go one above the other.
+  await node(page, "device:router-1").hover();
+  await node(page, "device:router-1").locator(".grip-right").hover();
+  await page.mouse.down();
+  const r2 = await settledBox(page, "device:router-2");
+  await page.mouse.move(r2.x + r2.width / 2, r2.y + r2.height / 3, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan((await settledBox(page, "device:router-1")).y);
+
+  const r1 = await settledBox(page, "device:router-1");
+  await dragNode(page, "device:router-2", { x: r1.x + r1.width * 1.8, y: r1.y + r1.height / 2 });
+  await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBe((await settledBox(page, "device:router-1")).y);
+  expect((await settledBox(page, "device:router-2")).x).toBeGreaterThan(r1.x);
+  await expect(node(page, "device:router-1").locator('.react-flow__handle-right[data-handleid="p:if-1"]').first()).toBeAttached();
+  await expect(node(page, "device:router-2").locator('.react-flow__handle-left[data-handleid="p:if-1"]').first()).toBeAttached();
+  await page.screenshot({ path: "test-results/side-by-side.png" });
+});

@@ -46,4 +46,16 @@ describe("toFlow", () => {
     const { edges } = toFlow(toGraph(labelled), pos);
     expect(edges.map((e) => e.data?.label)).toEqual(["HQ-0001", undefined]);
   });
+
+  it("puts ports on the left and right when the other end is on the same row", () => {
+    const beside = new Map([
+      ["site:a", { x: 0, y: 200, width: 300, height: 300 }],
+      ["device:r", { x: 10, y: 40, width: 96, height: 72 }],
+      ["device:s", { x: 150, y: 40, width: 96, height: 72 }],
+      ["cloud:c", { x: 0, y: 0, width: 120, height: 64 }],
+    ]);
+    const { nodes } = toFlow(toGraph(doc), beside);
+    expect(nodes.find((n) => n.id === "device:r")!.data).toMatchObject({ ports: [{ name: "e0", side: "right" }, { name: "wan", side: "top" }] });
+    expect(nodes.find((n) => n.id === "device:s")!.data).toMatchObject({ ports: [{ name: "e1", side: "left" }] });
+  });
 });

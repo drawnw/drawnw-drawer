@@ -8,7 +8,8 @@ import type { CloudNode, DeviceNode, MissingNode, SiteNode, UnknownNode } from "
 import { GRIP, portHandle, type Side, sideHandle } from "./flow";
 import { CloudShape, DeviceIcon } from "./icons";
 
-const POSITION: Record<Side, Position> = { top: Position.Top, bottom: Position.Bottom };
+const POSITION: Record<Side, Position> = { top: Position.Top, bottom: Position.Bottom, left: Position.Left, right: Position.Right };
+const SIDES = ["top", "bottom", "left", "right"] as const;
 
 /** A source and a target handle on the same spot, so a link can start or end there. */
 function Port({
@@ -61,8 +62,9 @@ function useHandles(id: string, handles: string) {
 function SideHandles() {
   return (
     <>
-      <Port id={sideHandle("top")} side="top" hidden />
-      <Port id={sideHandle("bottom")} side="bottom" hidden />
+      {SIDES.map((side) => (
+        <Port key={side} id={sideHandle(side)} side={side} hidden />
+      ))}
     </>
   );
 }
@@ -83,6 +85,20 @@ export function SiteFrame({ data, selected }: NodeProps<SiteNode>) {
   );
 }
 
+/** Where the i-th of n ports goes along its side. */
+function along(side: Side, i: number, n: number): React.CSSProperties {
+  const at = `${((i + 1) / (n + 1)) * 100}%`;
+  return side === "top" || side === "bottom" ? { left: at } : { top: at };
+}
+
+/** Port names sit outside the node; beside it, just above the line. */
+const LABEL_CLASS: Record<Side, string> = {
+  top: "-top-4 -translate-x-1/2",
+  bottom: "-bottom-4 -translate-x-1/2",
+  left: "right-full mr-1 -translate-y-full",
+  right: "left-full ml-1 -translate-y-full",
+};
+
 export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
   useHandles(id, data.ports.map((p) => `${p.side}:${p.name}`).join(","));
   const bySide = (side: Side) => data.ports.filter((p) => p.side === side);
@@ -90,23 +106,17 @@ export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
     <div className={cn("flex h-full w-full flex-col items-center justify-center gap-1 rounded-lg", selected && "ring-2 ring-ring")}>
       <DeviceIcon role={data.role} />
       <div className="max-w-full truncate px-1 text-xs text-[var(--node-text)]">{data.label}</div>
-      {(["top", "bottom"] as const).map((side) =>
+      {SIDES.map((side) =>
         bySide(side).map((p, i, all) => (
-          <Port
-            key={p.name}
-            id={portHandle(p.name)}
-            side={side}
-            severity={p.severity}
-            style={{ left: `${((i + 1) / (all.length + 1)) * 100}%` }}
-          />
+          <Port key={p.name} id={portHandle(p.name)} side={side} severity={p.severity} style={along(side, i, all.length)} />
         )),
       )}
-      {(["top", "bottom"] as const).map((side) =>
+      {SIDES.map((side) =>
         bySide(side).map((p, i, all) => (
           <span
             key={`label-${p.name}`}
-            className={cn("pointer-events-none absolute -translate-x-1/2 text-[10px] whitespace-nowrap text-muted-foreground", side === "top" ? "-top-4" : "-bottom-4")}
-            style={{ left: `${((i + 1) / (all.length + 1)) * 100}%` }}
+            className={cn("pointer-events-none absolute text-[10px] whitespace-nowrap text-muted-foreground", LABEL_CLASS[side])}
+            style={along(side, i, all.length)}
           >
             {p.name}
           </span>

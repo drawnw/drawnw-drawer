@@ -20,7 +20,8 @@ const LAYERED: LayoutOptions = {
   "elk.separateConnectedComponents": "false",
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
   "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
-  "elk.spacing.nodeNode": "40",
+  // Room for a line and the port names between two devices side by side.
+  "elk.spacing.nodeNode": "64",
   "elk.layered.spacing.nodeNodeBetweenLayers": "56",
 };
 
@@ -107,12 +108,23 @@ export function toElk(graph: Graph, hints: LayoutHints): ElkNode {
     container.set(n.key, frame ? parent! : n.key);
   }
 
+  const layerOf = layers(graph, hints);
+  /**
+   * Nodes put on the same layer (by dragging one beside the other) stay side by side even when a
+   * link joins them: ELK always puts the ends of an edge on different layers, so such links are
+   * not given to it. React Flow still draws them.
+   */
+  const sameLayer = (a: string, b: string) => layerOf.get(a) !== undefined && layerOf.get(a) === layerOf.get(b);
+
   const clouds = new Set(graph.nodes.filter((n) => n.kind === "cloud").map((n) => n.key));
   const frameEdges = new Map<string, ElkExtendedEdge[]>(graph.sites.map((s) => [s.key, []]));
   const rootEdges = new Map<string, ElkExtendedEdge>();
   for (const e of graph.edges) {
     const a = container.get(e.source)!;
     const b = container.get(e.target)!;
+    // Layers are per frame (or among the nodes outside frames): compare them only within one.
+    const together = a === b || (a === e.source && b === e.target);
+    if (together && sameLayer(e.source, e.target)) continue;
     if (a === b && frameEdges.has(a)) frameEdges.get(a)!.push({ id: e.key, sources: [e.source], targets: [e.target] });
     else if (a !== b) {
       // Clouds go above the sites they connect, as is usual for network diagrams.
@@ -128,7 +140,6 @@ export function toElk(graph: Graph, hints: LayoutHints): ElkNode {
     return hinted >= 0 ? hinted - graph.sites.length : s.index;
   };
   const sites = [...graph.sites].sort((a, b) => siteOrder(a.key) - siteOrder(b.key));
-  const layerOf = layers(graph, hints);
 
   const children: ElkNode[] = [
     ...sites.map((s) => {

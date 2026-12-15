@@ -4,7 +4,7 @@ import type { Positions } from "@/layout/elk";
 import { type Graph, type GraphNode, UNASSIGNED } from "./graph";
 import { emptyMarks, type Marks, type Severity } from "./marks";
 
-export type Side = "top" | "bottom";
+export type Side = "top" | "bottom" | "left" | "right";
 
 export interface SiteData extends Record<string, unknown> {
   label: string;
@@ -66,14 +66,20 @@ export function toFlow(
     const p = parentOf(n);
     parent.set(n.key, p !== undefined && siteKeys.has(p) ? p : undefined);
   }
-  /** Absolute centre y, to put each port on the side facing the other end. */
-  const centreY = (key: string) => {
+  /** Absolute centre, to put each port on the side facing the other end. */
+  const centre = (key: string) => {
     const b = positions.get(key);
-    if (!b) return 0;
-    const p = parent.get(key);
-    return b.y + b.height / 2 + (p ? (positions.get(p)?.y ?? 0) : 0);
+    if (!b) return { x: 0, y: 0, height: 0 };
+    const p = parent.get(key) ? positions.get(parent.get(key)!) : undefined;
+    return { x: b.x + b.width / 2 + (p?.x ?? 0), y: b.y + b.height / 2 + (p?.y ?? 0), height: b.height };
   };
-  const sideTowards = (from: string, to: string): Side => (centreY(to) > centreY(from) ? "bottom" : "top");
+  /** Left or right for an end beside this node (on the same row), top or bottom otherwise. */
+  const sideTowards = (from: string, to: string): Side => {
+    const a = centre(from);
+    const b = centre(to);
+    if (Math.abs(b.y - a.y) < Math.min(a.height, b.height) / 2) return b.x > a.x ? "right" : "left";
+    return b.y > a.y ? "bottom" : "top";
+  };
 
   const portSides = new Map<string, Side>();
   for (const e of graph.edges) {
