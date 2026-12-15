@@ -33,11 +33,18 @@ function Port({
   );
 }
 
-/** The grip to draw a line from (edit mode). The line ends wherever it is dropped on a node. */
+const GRIP_SIDES = [Position.Top, Position.Right, Position.Bottom, Position.Left] as const;
+
+/**
+ * The grips to draw a line from (edit mode), one on each side. The line ends wherever it is dropped
+ * on a node; which grip it started from does not matter.
+ */
 function Grip() {
   const editing = useUiStore((s) => s.mode === "edit");
   if (!editing) return null;
-  return <Handle id={GRIP} type="source" position={Position.Right} className="grip" title={T.gripTitle} />;
+  return GRIP_SIDES.map((side) => (
+    <Handle key={side} id={`${GRIP}-${side}`} type="source" position={side} className={`grip grip-${side}`} title={T.gripTitle} />
+  ));
 }
 
 /**

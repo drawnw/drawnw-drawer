@@ -39,7 +39,7 @@ test("creates a circuit from a carrier link", async ({ page }) => {
   await page.getByTestId("part-cloud").click();
   await page.getByTestId("linktype-carrier").click();
 
-  const grip = node(page, "device:router-1").locator(".grip");
+  const grip = node(page, "device:router-1").locator(".grip-right");
   await node(page, "device:router-1").hover();
   await grip.hover();
   await page.mouse.down();

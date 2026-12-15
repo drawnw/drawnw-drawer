@@ -19,10 +19,10 @@ async function settledBox(page: Page, key: string) {
   }
 }
 
-async function drawLine(page: Page, from: string, to: string) {
+async function drawLine(page: Page, from: string, to: string, side: "top" | "right" | "bottom" | "left" = "right") {
   await settledBox(page, from);
   await node(page, from).hover();
-  const grip = node(page, from).locator(".grip");
+  const grip = node(page, from).locator(`.grip-${side}`);
   await grip.hover();
   await page.mouse.down();
   const box = await settledBox(page, to);
@@ -115,4 +115,21 @@ test("renaming a device id updates the links", async ({ page }) => {
   await page.getByTestId("prop-id").press("Enter");
   await expect(node(page, "device:hq-rt01")).toBeVisible();
   expect(await yaml(page)).toContain("- { device: hq-rt01, interface: if-1 }");
+});
+
+test("a line can be drawn from the grip on any side", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-site").click();
+  await dropInto(page, "router", "site:site-1");
+  await dropInto(page, "router", "site:site-1");
+  await expect(node(page, "device:router-2")).toBeVisible();
+  await node(page, "device:router-1").hover();
+  await expect(node(page, "device:router-1").locator(".grip")).toHaveCount(4);
+  await page.screenshot({ path: "test-results/grips.png" });
+
+  const sides = ["top", "right", "bottom", "left"] as const;
+  for (const [i, side] of sides.entries()) {
+    await drawLine(page, "device:router-1", "device:router-2", side);
+    await expect(page.locator(".react-flow__edge")).toHaveCount(i + 1);
+  }
 });
