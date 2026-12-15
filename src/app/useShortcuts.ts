@@ -14,7 +14,7 @@ export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const ui = useUiStore.getState();
-      if (ui.mode !== "edit" || ui.pendingLink || isTyping(e.target)) return;
+      if (ui.mode !== "edit" || isTyping(e.target)) return;
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === "z" && !e.shiftKey) {

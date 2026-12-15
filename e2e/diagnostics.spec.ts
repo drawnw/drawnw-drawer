@@ -46,8 +46,7 @@ test("creates a circuit from a carrier link", async ({ page }) => {
   const box = (await node(page, "cloud:cloud-1").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 });
   await page.mouse.up();
-  await page.getByTestId("if-name-0").fill("wan");
-  await page.getByTestId("if-ok").click();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
 
   await page.locator(".react-flow__edge").first().click({ force: true });
   await page.getByTestId("new-circuit").click();

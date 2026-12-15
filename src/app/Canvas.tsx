@@ -63,7 +63,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!editing || isTyping(e.target) || useUiStore.getState().pendingLink) return;
+      if (!editing || isTyping(e.target)) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         deleteSelected(graph);
@@ -85,14 +85,19 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
   // While dragging, the dragged node follows the pointer; the drop changes hints (and maybe the site).
   const [drag, setDrag] = useState<{ id: string; position: XYPosition } | null>(null);
   const [marker, setMarker] = useState<DropResult["marker"] | null>(null);
+  // The nodes are rebuilt from the document on every change. React Flow forgets a node's measured
+  // size and handles when it is given a new object without `measured`, and then cannot start a line
+  // from it until its size changes; so the measurements are kept here and passed back.
+  const [measured, setMeasured] = useState<ReadonlyMap<string, { width: number; height: number }>>(new Map());
   const shown = useMemo(
     () =>
       nodes.map((n) => ({
         ...n,
+        measured: measured.get(n.id),
         draggable: editing && DRAGGABLE.has(n.type ?? "") && !(n.type === "site" && n.data.unassigned),
         ...(drag?.id === n.id ? { position: drag.position } : {}),
       })) as FlowNode[],
-    [nodes, drag, editing],
+    [nodes, drag, editing, measured],
   );
   const dropOf = (n: Node): DropResult | null => {
     const abs = getInternalNode(n.id)?.internals.positionAbsolute;
@@ -104,6 +109,14 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     return dropNode(document, graph, positions, layout, n.id, at);
   };
   const onNodesChange = (changes: NodeChangeset<FlowNode>) => {
+    const sized = changes.getByType("dimensions").filter((c) => c.dimensions);
+    if (sized.length > 0) {
+      setMeasured((m) => {
+        const next = new Map(m);
+        for (const c of sized) next.set(c.id, c.dimensions!);
+        return next;
+      });
+    }
     for (const c of changes.getByType("position")) if (c.position && c.dragging) setDrag({ id: c.id, position: c.position });
   };
 

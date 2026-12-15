@@ -1,5 +1,6 @@
 // React Flow node components for each kind of diagram node.
-import { Handle, type NodeProps, Position } from "@xyflow/react";
+import { Handle, type NodeProps, Position, useUpdateNodeInternals } from "@xyflow/react";
+import { useEffect } from "react";
 import { T } from "@/app/text";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
@@ -39,6 +40,17 @@ function Grip() {
   return <Handle id={GRIP} type="source" position={Position.Right} className="grip" title={T.gripTitle} />;
 }
 
+/**
+ * React Flow only knows the handles it has measured: a handle added after that (a new port, the
+ * grip on entering edit mode) cannot be connected from or attached to until the node is measured
+ * again. This measures it whenever its handles change.
+ */
+function useHandles(id: string, handles: string) {
+  const update = useUpdateNodeInternals();
+  const editing = useUiStore((s) => s.mode === "edit");
+  useEffect(() => update(id), [update, id, handles, editing]);
+}
+
 function SideHandles() {
   return (
     <>
@@ -64,7 +76,8 @@ export function SiteFrame({ data, selected }: NodeProps<SiteNode>) {
   );
 }
 
-export function Device({ data, selected }: NodeProps<DeviceNode>) {
+export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
+  useHandles(id, data.ports.map((p) => `${p.side}:${p.name}`).join(","));
   const bySide = (side: Side) => data.ports.filter((p) => p.side === side);
   return (
     <div className={cn("flex h-full w-full flex-col items-center justify-center gap-1 rounded-lg", selected && "ring-2 ring-ring")}>
@@ -97,7 +110,8 @@ export function Device({ data, selected }: NodeProps<DeviceNode>) {
   );
 }
 
-export function Cloud({ data, selected }: NodeProps<CloudNode>) {
+export function Cloud({ id, data, selected }: NodeProps<CloudNode>) {
+  useHandles(id, "");
   return (
     <div className={cn("relative flex h-full w-full items-center justify-center rounded-lg", selected && "ring-2 ring-ring")}>
       <CloudShape />
@@ -108,7 +122,8 @@ export function Cloud({ data, selected }: NodeProps<CloudNode>) {
   );
 }
 
-export function Unknown({ data, selected }: NodeProps<UnknownNode>) {
+export function Unknown({ id, data, selected }: NodeProps<UnknownNode>) {
+  useHandles(id, "");
   return (
     <div
       title={data.loose ? T.looseUnknown : T.unknownEndpoint}

@@ -83,6 +83,7 @@ function InterfaceProps({ device, index, iface }: { device: number; index: numbe
             label="名前 (name)"
             value={iface.name}
             onCommit={(v) => v !== "" && apply(renameInterface(doc(), device, index, v))}
+            testId={`prop-if-name-${index}`}
           />
         </div>
         {!readOnly && (

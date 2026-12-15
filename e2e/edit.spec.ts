@@ -30,7 +30,7 @@ async function drawLine(page: Page, from: string, to: string) {
   await page.mouse.up();
 }
 
-test("place a site and two devices, connect them, and name the interfaces", async ({ page }) => {
+test("place a site and two devices, connect them, and rename an interface", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("part-site").click();
   await expect(node(page, "site:site-1")).toBeVisible();
@@ -41,10 +41,13 @@ test("place a site and two devices, connect them, and name the interfaces", asyn
   await expect(node(page, "device:l3switch-1")).toBeVisible();
 
   await drawLine(page, "device:router-1", "device:l3switch-1");
-  await page.getByTestId("if-name-0").fill("ge0");
-  await page.getByTestId("if-name-1").fill("ge1");
-  await page.getByTestId("if-ok").click();
+  // Connected at once, without asking for interface names.
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  expect(await yaml(page)).toContain("- { device: router-1, interface: if-1 }\n      - { device: l3switch-1, interface: if-1 }");
+
+  await node(page, "device:router-1").click();
+  await page.getByTestId("prop-if-name-0").fill("ge0");
+  await page.getByTestId("prop-if-name-0").press("Enter");
 
   expect(await yaml(page)).toBe(
     [
@@ -66,13 +69,13 @@ test("place a site and two devices, connect them, and name the interfaces", asyn
       "    site: site-1",
       "    role: l3switch",
       "    interfaces:",
-      "      - name: ge1",
+      "      - name: if-1",
       "",
       "links:",
       "  - type: cable",
       "    endpoints:",
       "      - { device: router-1, interface: ge0 }",
-      "      - { device: l3switch-1, interface: ge1 }",
+      "      - { device: l3switch-1, interface: if-1 }",
       "",
     ].join("\n"),
   );
@@ -89,11 +92,9 @@ test("a ? becomes an unknown endpoint, and deleting the device removes its line"
   await expect(node(page, "loose:1")).toBeVisible();
 
   await drawLine(page, "device:router-1", "loose:1");
-  await page.getByTestId("if-name-0").fill("wan");
-  await page.getByTestId("if-ok").click();
-  await expect(node(page, "unknown:router-1/wan")).toBeVisible();
+  await expect(node(page, "unknown:router-1/if-1")).toBeVisible();
   await expect(node(page, "loose:1")).toHaveCount(0);
-  expect(await yaml(page)).toContain("- { device: router-1, interface: wan }\n      - { unknown: true }");
+  expect(await yaml(page)).toContain("- { device: router-1, interface: if-1 }\n      - { unknown: true }");
 
   await node(page, "device:router-1").click();
   await page.keyboard.press("Delete");
@@ -107,13 +108,11 @@ test("renaming a device id updates the links", async ({ page }) => {
   await dropInto(page, "router", "site:site-1");
   await dropInto(page, "router", "site:site-1");
   await drawLine(page, "device:router-1", "device:router-2");
-  await page.getByTestId("if-name-0").fill("a");
-  await page.getByTestId("if-name-1").fill("b");
-  await page.getByTestId("if-ok").click();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
 
   await node(page, "device:router-1").click();
   await page.getByTestId("prop-id").fill("hq-rt01");
   await page.getByTestId("prop-id").press("Enter");
   await expect(node(page, "device:hq-rt01")).toBeVisible();
-  expect(await yaml(page)).toContain("- { device: hq-rt01, interface: a }");
+  expect(await yaml(page)).toContain("- { device: hq-rt01, interface: if-1 }");
 });

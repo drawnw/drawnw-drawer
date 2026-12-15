@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { toGraph } from "@/diagram/graph";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
-import { deleteSelected, drawLine, finishLine, placePart } from "./actions";
+import { deleteSelected, drawLine, placePart } from "./actions";
 
 const doc = () => useDocumentStore.getState().document as Record<string, unknown>;
 const ui = () => useUiStore.getState();
@@ -10,7 +10,7 @@ const graph = () => toGraph(doc(), ui().looseUnknowns);
 
 beforeEach(() => {
   useDocumentStore.getState().reset({ drawnw: "0.1", network: { name: "n" } }, null);
-  useUiStore.setState({ looseUnknowns: [], pendingLink: null, selected: null, linkType: "cable", notice: null });
+  useUiStore.setState({ looseUnknowns: [], selected: null, linkType: "cable", notice: null });
 });
 
 describe("actions", () => {
@@ -21,15 +21,23 @@ describe("actions", () => {
     expect(ui().selected).toBe("device:router-1");
   });
 
-  it("asks for interface names, then connects with the chosen link type", () => {
+  it("connects at once with the chosen link type and provisional interface names", () => {
     placePart({ kind: "device", role: "router" }, undefined);
     placePart({ kind: "cloud" }, undefined);
     useUiStore.setState({ linkType: "carrier" });
     drawLine(graph(), "device:router-1", "cloud:cloud-1");
-    expect(ui().pendingLink?.ends).toEqual([{ device: "router-1", known: [] }, { cloud: "cloud-1" }]);
-    finishLine(ui().pendingLink!, ["wan"]);
-    expect(doc().links).toEqual([{ type: "carrier", endpoints: [{ device: "router-1", interface: "wan" }, { cloud: "cloud-1" }] }]);
-    expect(ui().pendingLink).toBeNull();
+    expect(doc().links).toEqual([{ type: "carrier", endpoints: [{ device: "router-1", interface: "if-1" }, { cloud: "cloud-1" }] }]);
+    expect(doc().devices).toMatchObject([{ id: "router-1", interfaces: [{ name: "if-1" }] }]);
+    drawLine(graph(), "device:router-1", "cloud:cloud-1");
+    expect((doc().links as unknown[])[1]).toMatchObject({ endpoints: [{ interface: "if-2" }, { cloud: "cloud-1" }] });
+  });
+
+  it("gives the two ends of a line on the same device different names", () => {
+    placePart({ kind: "device", role: "router" }, undefined);
+    drawLine(graph(), "device:router-1", "device:router-1");
+    expect((doc().links as unknown[])[0]).toMatchObject({
+      endpoints: [{ device: "router-1", interface: "if-1" }, { device: "router-1", interface: "if-2" }],
+    });
   });
 
   it("connects a loose ? without asking, and removes it", () => {
@@ -46,17 +54,15 @@ describe("actions", () => {
     placePart({ kind: "device", role: "server" }, undefined);
     placePart({ kind: "unknown" }, undefined);
     drawLine(graph(), "device:router-1", ui().looseUnknowns[0]!);
-    finishLine(ui().pendingLink!, ["e0"]);
-    drawLine(graph(), "unknown:router-1/e0", "device:server-1");
-    expect(ui().pendingLink?.reconnect).toEqual({ link: 0, end: 1 });
-    finishLine(ui().pendingLink!, ["eth0"]);
-    expect(doc().links).toEqual([{ type: "cable", endpoints: [{ device: "router-1", interface: "e0" }, { device: "server-1", interface: "eth0" }] }]);
+    expect(ui().looseUnknowns).toEqual([]);
+    drawLine(graph(), "unknown:router-1/if-1", "device:server-1");
+    expect(doc().links).toEqual([{ type: "cable", endpoints: [{ device: "router-1", interface: "if-1" }, { device: "server-1", interface: "if-1" }] }]);
   });
 
   it("does not connect ends nothing can refer to", () => {
     useDocumentStore.getState().reset({ devices: [{ role: "router" }, { id: "b" }] }, null);
     drawLine(graph(), "device@0", "device:b");
-    expect(ui().pendingLink).toBeNull();
+    expect(doc().links).toBeUndefined();
     expect(ui().notice).not.toBeNull();
   });
 
@@ -64,8 +70,7 @@ describe("actions", () => {
     placePart({ kind: "device", role: "router" }, undefined);
     placePart({ kind: "unknown" }, undefined);
     drawLine(graph(), "device:router-1", ui().looseUnknowns[0]!);
-    finishLine(ui().pendingLink!, ["e0"]);
-    ui().select("unknown:router-1/e0");
+    ui().select("unknown:router-1/if-1");
     deleteSelected(graph());
     expect(doc().links).toEqual([]);
     ui().select("device:router-1");

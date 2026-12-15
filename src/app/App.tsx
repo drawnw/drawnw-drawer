@@ -10,7 +10,6 @@ import { currentYaml } from "@/io/export";
 import { openFiles } from "@/io/open";
 import { isObject } from "@/model/draft";
 import { ExportButton } from "@/panels/ExportButton";
-import { InterfaceDialog } from "@/panels/InterfaceDialog";
 import { LinkTypePicker } from "@/panels/LinkTypePicker";
 import { Parts } from "@/panels/Parts";
 import { Problems } from "@/panels/Problems";
@@ -154,7 +153,6 @@ export function App() {
         <Header />
         <Workspace />
       </div>
-      <InterfaceDialog />
     </ReactFlowProvider>
   );
 }

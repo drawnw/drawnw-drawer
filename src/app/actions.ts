@@ -1,6 +1,6 @@
 // User actions on the diagram, turned into DocOps on the document store.
 import type { Graph, GraphNode } from "@/diagram/graph";
-import { isObject, items } from "@/model/draft";
+import { nextInterface } from "@/model/ids";
 import { resolveKey } from "@/model/keys";
 import {
   addCloud,
@@ -14,7 +14,7 @@ import {
   removeLink,
 } from "@/model/ops";
 import { useDocumentStore } from "@/store/document";
-import { type PendingEnd, type PendingLink, useUiStore } from "@/store/ui";
+import { useUiStore } from "@/store/ui";
 import { T } from "./text";
 
 export type Part = { kind: "site" } | { kind: "device"; role: DeviceRole } | { kind: "cloud" } | { kind: "unknown" };
@@ -51,27 +51,14 @@ export function placePart(part: Part, siteId: string | undefined): void {
   }
 }
 
-function declaredInterfaces(deviceId: string): string[] {
-  const d = items(doc(), "devices").find((x) => isObject(x) && x.id === deviceId);
-  const fromDecl = isObject(d) && Array.isArray(d.interfaces) ? d.interfaces : [];
-  const names = fromDecl.map((f) => (isObject(f) && typeof f.name === "string" ? f.name : "")).filter(Boolean);
-  // Names used by links but not declared are candidates too.
-  for (const l of items(doc(), "links")) {
-    if (!isObject(l) || !Array.isArray(l.endpoints)) continue;
-    for (const ep of l.endpoints) {
-      if (isObject(ep) && ep.device === deviceId && typeof ep.interface === "string" && !names.includes(ep.interface)) {
-        names.push(ep.interface);
-      }
-    }
-  }
-  return names;
-}
+/** An end of a line: device ends get their interface name when the link is made. */
+type End = { device: string } | Exclude<EndpointInput, { device: string }>;
 
 /** The end a node stands for, or null if nothing can refer to it (e.g. a device without an id). */
-function endOf(node: GraphNode): PendingEnd | null {
+function endOf(node: GraphNode): End | null {
   switch (node.kind) {
     case "device":
-      return node.id !== undefined ? { device: node.id, known: declaredInterfaces(node.id) } : null;
+      return node.id !== undefined ? { device: node.id } : null;
     case "cloud":
       return node.id !== undefined ? { cloud: node.id } : null;
     case "unknown":
@@ -81,8 +68,21 @@ function endOf(node: GraphNode): PendingEnd | null {
   }
 }
 
+/** Gives device ends provisional interface names (if-1, if-2, …), distinct on each device. */
+function named(ends: End[]): EndpointInput[] {
+  const taken = new Map<string, string[]>();
+  return ends.map((e) => {
+    if (!("device" in e)) return e;
+    const names = taken.get(e.device) ?? [];
+    const name = nextInterface(doc(), e.device, names);
+    taken.set(e.device, [...names, name]);
+    return { device: e.device, interface: name };
+  });
+}
+
 /**
- * A line drawn from one node to another:
+ * A line drawn from one node to another. It is made at once; device ends get
+ * provisional interface names, to be renamed in the properties panel.
  * - from a "?" on a link to a device or cloud: that end of the link is replaced
  * - otherwise a new link; a "?" that already has a link gets a new "?" (a new unknown endpoint)
  */
@@ -97,31 +97,13 @@ export function drawLine(graph: Graph, sourceKey: string, targetKey: string): vo
     ui.setNotice(T.cannotConnect);
     return;
   }
-  const consumes = [source, target].filter((n) => n.kind === "unknown" && n.link < 0).map((n) => n.key);
-  let pending: PendingLink;
   if (source.kind === "unknown" && source.link >= 0 && target.kind !== "unknown") {
-    pending = { ends: [b], reconnect: { link: source.link, end: source.end as 0 | 1 }, consumes: [] };
-  } else {
-    pending = { ends: [a, b], consumes };
+    apply(reconnect(doc(), source.link, source.end as 0 | 1, named([b])[0]!));
+    return;
   }
-  if (pending.ends.some((e) => "device" in e)) ui.setPendingLink(pending);
-  else finishLine(pending, []);
-}
-
-/** Makes the link once the interface names are known (in the order of the device ends). */
-export function finishLine(pending: PendingLink, interfaceNames: string[]): void {
-  const ui = useUiStore.getState();
-  let i = 0;
-  const toInput = (e: PendingEnd): EndpointInput => ("device" in e ? { device: e.device, interface: interfaceNames[i++]! } : e);
-  if (pending.reconnect) {
-    apply(reconnect(doc(), pending.reconnect.link, pending.reconnect.end, toInput(pending.ends[0]!)));
-  } else {
-    const [a, b] = pending.ends.map(toInput) as [EndpointInput, EndpointInput];
-    if (!a || !b) return;
-    apply(connect(doc(), a, b, ui.linkType));
-  }
-  ui.removeLooseUnknowns(pending.consumes);
-  ui.setPendingLink(null);
+  const [x, y] = named([a, b]) as [EndpointInput, EndpointInput];
+  apply(connect(doc(), x, y, ui.linkType));
+  ui.removeLooseUnknowns([source, target].filter((n) => n.kind === "unknown" && n.link < 0).map((n) => n.key));
 }
 
 /** Deletes the selected element. Deleting a "?" deletes its link. */
