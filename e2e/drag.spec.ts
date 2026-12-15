@@ -58,3 +58,21 @@ test("dragging a device into another site changes its site", async ({ page }) =>
   await dragNode(page, "device:router-1", { x: target.x + target.width / 2, y: target.y + target.height / 2 });
   await expect.poll(() => yaml(page)).toContain("  - id: router-1\n    site: site-2\n");
 });
+
+test("renaming a dragged device keeps its place, and undo restores both", async ({ page }) => {
+  await setup(page, 1);
+  const r1 = await settledBox(page, "device:router-1");
+  await dragNode(page, "device:router-2", { x: r1.x + r1.width / 2, y: r1.y + r1.height * 2.5 });
+  await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan(r1.y + r1.height);
+  const placed = await settledBox(page, "device:router-2");
+
+  await node(page, "device:router-2").click();
+  await page.getByTestId("prop-id").fill("hq-rt02");
+  await page.getByTestId("prop-id").press("Enter");
+  await expect(node(page, "device:hq-rt02")).toBeVisible();
+  expect(await settledBox(page, "device:hq-rt02")).toEqual(placed);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(node(page, "device:router-2")).toBeVisible();
+  expect(await settledBox(page, "device:router-2")).toEqual(placed);
+});

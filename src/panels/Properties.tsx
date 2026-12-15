@@ -10,6 +10,7 @@ import { itemKeys, resolveKey } from "@/model/keys";
 import { CLOUD_KIND_LABEL, LINK_TYPE_LABEL, ROLE_LABEL } from "@/model/labels";
 import { addCircuit, DEVICE_ROLES, declareInterfaces, renameId, renameInterface, setField } from "@/model/ops";
 import { pointer } from "@/model/docop";
+import { renameHints } from "@/layout/hints";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
@@ -40,7 +41,18 @@ function IdField({ collection, index, value }: { collection: "sites" | "devices"
       testId="prop-id"
       onCommit={(v) => {
         if (v === "") return; // an empty id would detach the element from everything
-        apply(renameId(doc(), collection, index, v));
+        const before = doc();
+        const oldId = str((items(before, collection)[index] as Record<string, unknown> | undefined)?.id);
+        const shared = oldId !== undefined && items(before, collection).filter((x) => isObject(x) && x.id === oldId).length > 1;
+        const ops = renameId(before, collection, index, v);
+        const store = useDocumentStore.getState();
+        if (oldId === undefined || shared) {
+          apply(ops);
+        } else {
+          // Layout hints are kept by id: they move with it, in the same undo step.
+          const unique = !items(before, collection).some((x, i) => i !== index && isObject(x) && x.id === v);
+          store.update(ops, renameHints(store.layout, kind, oldId, v, unique));
+        }
         // Keep the element selected under its new key (an index key if the id is now shared).
         select(itemKeys(doc(), kind)[index] ?? null);
       }}
