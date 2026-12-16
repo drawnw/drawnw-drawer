@@ -27,11 +27,11 @@ const LAYERED: LayoutOptions = {
 };
 
 /**
- * Inside a frame whose devices have no order hints, ELK orders each layer to cut crossings
- * instead of keeping the order they are written in.
+ * Inside a frame whose devices have no order hints, ELK orders each layer to cut crossings; the
+ * order they are written in only breaks ties (so devices without links stay as written).
  */
 const FREE_ORDER: LayoutOptions = {
-  "elk.layered.considerModelOrder.strategy": "NONE",
+  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
   "elk.layered.crossingMinimization.forceNodeModelOrder": "false",
 };
 

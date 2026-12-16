@@ -199,3 +199,9 @@ it("keeps the order of site frames and clouds when links would rather swap them"
   expect(hinted.pos.get("site:b")!.x).toBeLessThan(hinted.pos.get("site:a")!.x);
   expect(hinted.pos.get("cloud:c2")!.x).toBeLessThan(hinted.pos.get("cloud:c1")!.x);
 });
+
+it("keeps devices without links in the order they are written", async () => {
+  const { pos } = await layout({ sites: [{ id: "a" }], devices: [1, 2, 3, 4, 5].map((i) => ({ id: `r${i}`, site: "a" })) });
+  const xs = [1, 2, 3, 4, 5].map((i) => pos.get(`device:r${i}`)!.x);
+  expect(xs).toEqual([...xs].sort((a, b) => a - b));
+});

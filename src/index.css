@@ -165,18 +165,23 @@
   border: 2px solid var(--background);
   opacity: 0;
   transition: opacity 0.1s;
+  /* Hidden grips take no clicks (they would sit on the lines and the ports). */
+  pointer-events: none;
   /* Above the ports on the same edge, so the grip can be grabbed there too. */
   z-index: 1;
 }
-/* Just outside each edge. */
+/*
+ * Above and below, just inside the edge: outside, the port names fill the gap between two rows.
+ * Beside, just outside the edge.
+ */
 .react-flow .grip-top {
-  top: -6px;
+  top: 2px;
 }
 .react-flow .grip-right {
   right: -6px;
 }
 .react-flow .grip-bottom {
-  bottom: -6px;
+  bottom: 2px;
   top: auto;
 }
 .react-flow .grip-left {
@@ -185,7 +190,9 @@
 .react-flow__node:hover .grip,
 .react-flow__node.selected .grip {
   opacity: 1;
+  pointer-events: auto;
 }
+
 
 /* Diagnostics: red for errors, yellow for warnings. */
 :root {

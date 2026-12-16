@@ -95,8 +95,9 @@ function along(side: Side, i: number, n: number): React.CSSProperties {
 const LABEL_CLASS: Record<Side, string> = {
   top: "-top-4 -translate-x-1/2",
   bottom: "-bottom-4 -translate-x-1/2",
-  left: "right-full mr-1 -translate-y-full",
-  right: "left-full ml-1 -translate-y-full",
+  // Clear of the grip in the middle of the side.
+  left: "right-full mr-1 -mt-2 -translate-y-full",
+  right: "left-full ml-1 -mt-2 -translate-y-full",
 };
 
 export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
@@ -115,7 +116,7 @@ export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
         bySide(side).map((p, i, all) => (
           <span
             key={`label-${p.name}`}
-            className={cn("pointer-events-none absolute text-[10px] whitespace-nowrap text-muted-foreground", LABEL_CLASS[side])}
+            className={cn("port-label pointer-events-none absolute text-[10px] leading-3 whitespace-nowrap text-muted-foreground", LABEL_CLASS[side])}
             style={along(side, i, all.length)}
           >
             {p.name}

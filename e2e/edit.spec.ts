@@ -160,3 +160,36 @@ test("the delete button in the properties panel deletes the selected element", a
   await page.getByTestId("mode-view").click();
   await expect(page.getByTestId("delete-selected")).toHaveCount(0);
 });
+
+test("the grips do not cover the port names", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-site").click();
+  for (let i = 0; i < 4; i++) await dropInto(page, "router", "site:site-1");
+  await expect(node(page, "device:router-4")).toBeVisible();
+  // router-2 gets ports above, below and beside it.
+  await drawLine(page, "device:router-1", "device:router-2");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  await drawLine(page, "device:router-2", "device:router-3");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+  await drawLine(page, "device:router-2", "device:router-4");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(3);
+  await settledBox(page, "device:router-2");
+
+  const n = node(page, "device:router-2");
+  await n.hover();
+  type Box = { x: number; y: number; width: number; height: number };
+  const boxes = async (sel: string) => (await Promise.all((await n.locator(sel).all()).map((l) => l.boundingBox()))).filter((b): b is Box => b !== null);
+  const labels = await boxes(".port-label");
+  const grips = await boxes(".grip");
+  expect(labels.length).toBeGreaterThan(0);
+  expect(grips.length).toBe(4);
+  const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const g of grips) for (const l of labels) expect(overlap(g, l), JSON.stringify({ g, l })).toBe(false);
+  // Nor the port names of the devices above and below.
+  for (const other of ["device:router-1", "device:router-3", "device:router-4"]) {
+    for (const l of (await Promise.all((await node(page, other).locator(".port-label").all()).map((x) => x.boundingBox()))).filter((b): b is Box => b !== null)) {
+      for (const g of grips) expect(overlap(g, l), JSON.stringify({ other, g, l })).toBe(false);
+    }
+  }
+  await page.screenshot({ path: "test-results/grips-labels.png" });
+});
