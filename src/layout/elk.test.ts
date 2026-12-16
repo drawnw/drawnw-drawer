@@ -131,3 +131,71 @@ it("still lays out links between frames whose devices have the same layer number
   const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "cloud:c": { order: 0, layer: 0 } } });
   expect(pos.get("cloud:c")!.y).toBeLessThan(pos.get("site:a")!.y);
 });
+
+describe("fewer crossings", () => {
+  const ep = (device: string, i: string) => ({ device, interface: i });
+
+  it("puts the device nearer the cloud above, even when written second", async () => {
+    const doc = {
+      sites: [{ id: "a" }],
+      clouds: [{ id: "c" }],
+      devices: [{ id: "core", site: "a" }, { id: "rt", site: "a" }],
+      links: [
+        { type: "cable", endpoints: [ep("core", "e0"), ep("rt", "lan")] },
+        { type: "carrier", endpoints: [ep("rt", "wan"), { cloud: "c" }] },
+      ],
+    };
+    const { pos } = await layout(doc);
+    expect(pos.get("device:rt")!.y).toBeLessThan(pos.get("device:core")!.y);
+  });
+
+  // a and b each link to the device below the other one, as written.
+  const crossed = {
+    sites: [{ id: "s" }],
+    devices: ["a", "b", "x", "y"].map((id) => ({ id, site: "s" })),
+    links: [
+      { type: "cable", endpoints: [ep("a", "e0"), ep("y", "e0")] },
+      { type: "cable", endpoints: [ep("b", "e0"), ep("x", "e0")] },
+    ],
+  };
+  const sameOrder = (pos: Map<string, { x: number }>) =>
+    pos.get("device:a")!.x < pos.get("device:b")!.x === pos.get("device:y")!.x < pos.get("device:x")!.x;
+
+  it("orders a frame without order hints to uncross its links", async () => {
+    expect(sameOrder((await layout(crossed)).pos)).toBe(true);
+  });
+
+  it("keeps the dragged order of a frame with order hints", async () => {
+    const hints = {
+      sites: [],
+      nodes: {
+        "device:a": { order: 0, layer: 0 },
+        "device:b": { order: 1, layer: 0 },
+        "device:x": { order: 2, layer: 1 },
+        "device:y": { order: 3, layer: 1 },
+      },
+    };
+    const { pos } = await layout(crossed, hints);
+    expect(pos.get("device:x")!.x).toBeLessThan(pos.get("device:y")!.x);
+    expect(pos.get("device:a")!.x).toBeLessThan(pos.get("device:b")!.x);
+  });
+});
+
+it("keeps the order of site frames and clouds when links would rather swap them", async () => {
+  const ep = (device: string, i: string) => ({ device, interface: i });
+  const doc = {
+    sites: [{ id: "a" }, { id: "b" }],
+    clouds: [{ id: "c1" }, { id: "c2" }],
+    devices: [{ id: "r", site: "a" }, { id: "s", site: "b" }],
+    links: [
+      { type: "carrier", endpoints: [ep("r", "wan"), { cloud: "c2" }] },
+      { type: "carrier", endpoints: [ep("s", "wan"), { cloud: "c1" }] },
+    ],
+  };
+  const { pos } = await layout(doc);
+  expect(pos.get("site:a")!.x).toBeLessThan(pos.get("site:b")!.x);
+  expect(pos.get("cloud:c1")!.x).toBeLessThan(pos.get("cloud:c2")!.x);
+  const hinted = await layout(doc, { sites: ["b", "a"], nodes: { "cloud:c2": { order: 0 }, "cloud:c1": { order: 1 } } });
+  expect(hinted.pos.get("site:b")!.x).toBeLessThan(hinted.pos.get("site:a")!.x);
+  expect(hinted.pos.get("cloud:c2")!.x).toBeLessThan(hinted.pos.get("cloud:c1")!.x);
+});

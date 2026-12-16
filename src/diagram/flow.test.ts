@@ -58,4 +58,23 @@ describe("toFlow", () => {
     expect(nodes.find((n) => n.id === "device:r")!.data).toMatchObject({ ports: [{ name: "e0", side: "right" }, { name: "wan", side: "top" }] });
     expect(nodes.find((n) => n.id === "device:s")!.data).toMatchObject({ ports: [{ name: "e1", side: "left" }] });
   });
+
+  it("orders the ports on a side by where their lines go", () => {
+    const fan = {
+      sites: [{ id: "a" }],
+      devices: [{ id: "core", site: "a" }, { id: "l", site: "a" }, { id: "r", site: "a" }],
+      links: [
+        { type: "cable", endpoints: [{ device: "core", interface: "ge1" }, { device: "r", interface: "e0" }] },
+        { type: "cable", endpoints: [{ device: "core", interface: "ge2" }, { device: "l", interface: "e0" }] },
+      ],
+    };
+    const p = new Map([
+      ["site:a", { x: 0, y: 0, width: 400, height: 300 }],
+      ["device:core", { x: 150, y: 40, width: 96, height: 72 }],
+      ["device:l", { x: 10, y: 180, width: 96, height: 72 }],
+      ["device:r", { x: 290, y: 180, width: 96, height: 72 }],
+    ]);
+    const core = toFlow(toGraph(fan), p).nodes.find((n) => n.id === "device:core")!;
+    expect(core.data).toMatchObject({ ports: [{ name: "ge2", side: "bottom" }, { name: "ge1", side: "bottom" }] });
+  });
 });

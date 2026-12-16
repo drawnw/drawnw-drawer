@@ -82,10 +82,35 @@ export function toFlow(
   };
 
   const portSides = new Map<string, Side>();
+  /** Where the other ends of a port's links are (several if an interface is used twice). */
+  const portTowards = new Map<string, { x: number; y: number }[]>();
   for (const e of graph.edges) {
-    if (e.sourcePort !== undefined) portSides.set(`${e.source}#${e.sourcePort}`, sideTowards(e.source, e.target));
-    if (e.targetPort !== undefined) portSides.set(`${e.target}#${e.targetPort}`, sideTowards(e.target, e.source));
+    for (const [node, port, other] of [[e.source, e.sourcePort, e.target], [e.target, e.targetPort, e.source]] as const) {
+      if (port === undefined) continue;
+      portSides.set(`${node}#${port}`, sideTowards(node, other));
+      portTowards.set(`${node}#${port}`, [...(portTowards.get(`${node}#${port}`) ?? []), centre(other)]);
+    }
   }
+  /**
+   * Ports along a side are ordered by where their lines go (left to right, or top to bottom), so
+   * that lines leaving one node do not cross each other.
+   */
+  const along = (key: string, side: Side) => {
+    const to = portTowards.get(key) ?? [];
+    const sum = to.reduce((t, p) => t + (side === "top" || side === "bottom" ? p.x : p.y), 0);
+    return to.length > 0 ? sum / to.length : 0;
+  };
+  const sortedPorts = (node: string, ports: string[]) => {
+    const all = ports.map((name) => ({ name, side: portSides.get(`${node}#${name}`) ?? ("bottom" as Side) }));
+    const out = [...all];
+    for (const side of ["top", "bottom", "left", "right"] as const) {
+      // Each side's ports are sorted among the slots they already take (stable on a tie).
+      const slots = all.flatMap((p, i) => (p.side === side ? [i] : []));
+      const sorted = slots.map((i) => all[i]!).sort((a, b) => along(`${node}#${a.name}`, side) - along(`${node}#${b.name}`, side));
+      slots.forEach((slot, j) => (out[slot] = sorted[j]!));
+    }
+    return out;
+  };
 
   const nodes: FlowNode[] = [];
   for (const s of graph.sites) {
@@ -121,9 +146,9 @@ export function toFlow(
         nodes.push({
           ...common,
           type: "device",
-          data: { label: n.label, role: n.role, ports: n.ports.map((name) => ({
+          data: { label: n.label, role: n.role, ports: sortedPorts(n.key, n.ports).map(({ name, side }) => ({
             name,
-            side: portSides.get(`${n.key}#${name}`) ?? "bottom",
+            side,
             severity: marks.ports.get(`${n.key}#${name}`),
           })),
         },
