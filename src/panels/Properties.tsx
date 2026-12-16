@@ -11,6 +11,8 @@ import { CLOUD_KIND_LABEL, LINK_TYPE_LABEL, ROLE_LABEL } from "@/model/labels";
 import { addCircuit, DEVICE_ROLES, declareInterfaces, renameId, renameInterface, setField } from "@/model/ops";
 import { pointer } from "@/model/docop";
 import { renameHints } from "@/layout/hints";
+import { deleteSelected } from "@/app/actions";
+import { T } from "@/app/text";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
@@ -270,14 +272,29 @@ export function Properties({ graph }: { graph: Graph }) {
   const value = useDocumentStore((s) => s.document);
   const selected = useUiStore((s) => s.selected);
 
+  const editing = useUiStore((s) => s.mode === "edit");
   let body: React.ReactNode = <NetworkProps value={value} />;
+  let deletable = false;
   if (selected !== null) {
     const node = graph.nodes.find((n) => n.key === selected);
     const at = resolveKey(value, selected);
     const item = at ? items(value, at.collection)[at.index] : undefined;
     if (node?.kind === "unknown") {
-      body = <p className="text-sm text-muted-foreground">{node.link < 0 ? "つながっていない ? は保存されません。機器から線をつなぐと、その端が接続先不明になります。" : "接続先不明の端です。? から機器へ線を引き直すと、その機器の IF に置き換わります。"}</p>;
+      body = (
+        <Section title="接続先不明 (?)">
+          <p className="text-sm text-muted-foreground">{node.link < 0 ? "つながっていない ? は保存されません。機器から線をつなぐと、その端が接続先不明になります。" : "接続先不明の端です。? から機器へ線を引き直すと、その機器の IF に置き換わります。削除すると線ごと消えます。"}</p>
+        </Section>
+      );
+      deletable = true;
+    } else if (node?.kind === "missing") {
+      body = (
+        <Section title="参照先なし">
+          <p className="text-sm text-muted-foreground">{T.missingRef(node.ref)}。削除すると線ごと消えます。</p>
+        </Section>
+      );
+      deletable = true;
     } else if (at && isObject(item)) {
+      deletable = true;
       body =
         at.collection === "sites" ? <SiteProps index={at.index} site={item} /> :
         at.collection === "devices" ? <DeviceProps index={at.index} device={item} value={value} /> :
@@ -286,8 +303,22 @@ export function Properties({ graph }: { graph: Graph }) {
     }
   }
   return (
-    <div className="flex flex-col gap-4" data-testid="properties">
+    <div className="relative flex flex-col gap-4" data-testid="properties">
       {body}
+      {editing && deletable && (
+        // Beside the section heading. Same as the Delete key.
+        <Button
+          variant="ghost"
+          size="sm"
+          className="absolute -top-1 right-0 text-destructive hover:text-destructive"
+          title={`${T.delete} (Delete)`}
+          onClick={() => deleteSelected(graph)}
+          data-testid="delete-selected"
+        >
+          <Trash2 />
+          {T.delete}
+        </Button>
+      )}
     </div>
   );
 }

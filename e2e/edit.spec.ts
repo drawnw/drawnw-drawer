@@ -133,3 +133,30 @@ test("a line can be drawn from the grip on any side", async ({ page }) => {
     await expect(page.locator(".react-flow__edge")).toHaveCount(i + 1);
   }
 });
+
+test("the delete button in the properties panel deletes the selected element", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-site").click();
+  await dropInto(page, "router", "site:site-1");
+  await dropInto(page, "router", "site:site-1");
+  await drawLine(page, "device:router-1", "device:router-2");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+
+  // Nothing selected: the network has no delete button.
+  await page.locator(".react-flow__pane").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByTestId("delete-selected")).toHaveCount(0);
+
+  await page.locator(".react-flow__edge").first().click({ force: true });
+  await page.screenshot({ path: "test-results/delete-button.png" });
+  await page.getByTestId("delete-selected").click();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(0);
+
+  await node(page, "device:router-2").click();
+  await page.getByTestId("delete-selected").click();
+  await expect(node(page, "device:router-2")).toHaveCount(0);
+
+  // Not in view mode.
+  await node(page, "device:router-1").click();
+  await page.getByTestId("mode-view").click();
+  await expect(page.getByTestId("delete-selected")).toHaveCount(0);
+});
