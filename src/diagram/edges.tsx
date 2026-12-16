@@ -19,7 +19,7 @@ export function Link({ sourceX, sourceY, targetX, targetY, data, selected }: Edg
         <EdgeLabelRenderer>
           {/* The cable's label, at the middle of the line. It does not take clicks, so the line stays selectable. */}
           <div
-            className="nodrag nopan pointer-events-none absolute rounded-sm border bg-background px-1 text-[10px] leading-4 text-muted-foreground"
+            className="nodrag nopan pointer-events-none absolute rounded-sm border bg-background px-1 text-[0.625rem] leading-4 text-muted-foreground"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             data-testid="link-label"
           >

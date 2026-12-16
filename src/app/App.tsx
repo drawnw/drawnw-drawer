@@ -113,7 +113,7 @@ function CenterTabs() {
 }
 
 function Workspace() {
-  const { nodes, edges, graph, positions, marks } = useDiagram();
+  const { nodes, edges, graph, positions, marks, probe } = useDiagram();
   const editing = useUiStore((s) => s.mode === "edit");
   const view = useUiStore((s) => s.view);
   return (
@@ -137,6 +137,7 @@ function Workspace() {
         <SidePanel graph={graph} marks={marks} />
       </div>
       <Problems graph={graph} />
+      {probe}
     </>
   );
 }

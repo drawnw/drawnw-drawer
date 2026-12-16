@@ -1,13 +1,14 @@
 // Layout worker: runs elkjs off the main thread.
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { Graph } from "@/diagram/graph";
-import { positionsOf, toElk } from "./elk";
+import { type Metrics, positionsOf, toElk } from "./elk";
 import type { LayoutHints } from "./hints";
 
 export interface LayoutRequest {
   id: number;
   graph: Graph;
   hints: LayoutHints;
+  metrics: Metrics;
 }
 
 export type LayoutResponse =
@@ -17,10 +18,10 @@ export type LayoutResponse =
 const elk = new ELK();
 
 self.onmessage = async (e: MessageEvent<LayoutRequest>) => {
-  const { id, graph, hints } = e.data;
+  const { id, graph, hints, metrics } = e.data;
   let res: LayoutResponse;
   try {
-    res = { id, ok: true, positions: [...positionsOf(await elk.layout(toElk(graph, hints)))] };
+    res = { id, ok: true, positions: [...positionsOf(await elk.layout(toElk(graph, hints, metrics)))] };
   } catch (err) {
     res = { id, ok: false, error: err instanceof Error ? err.message : String(err) };
   }

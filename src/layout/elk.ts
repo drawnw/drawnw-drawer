@@ -4,27 +4,43 @@ import { type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
 import type { LayoutHints } from "./hints";
 import { distances, downward } from "./orient";
 
-export const NODE_SIZE: Record<GraphNode["kind"], { width: number; height: number }> = {
-  device: { width: 96, height: 72 },
-  cloud: { width: 120, height: 64 },
-  unknown: { width: 40, height: 40 },
-  missing: { width: 40, height: 40 },
+/**
+ * Sizes and spaces are in rem (the root font size), so the diagram follows the text size the
+ * browser is set to. Devices are measured with their port names (`Metrics.sizes`);
+ * these are the sizes of the other nodes, and of a device not measured yet.
+ */
+export const NODE_REM: Record<GraphNode["kind"], { width: number; height: number }> = {
+  device: { width: 6, height: 5.25 },
+  cloud: { width: 7.5, height: 4 },
+  unknown: { width: 2.5, height: 2.5 },
+  missing: { width: 2.5, height: 2.5 },
 };
+
+/** What the layout needs from the page: the px of 1rem, and the measured size of each device. */
+export interface Metrics {
+  rem: number;
+  sizes: Record<string, { width: number; height: number }>;
+}
+
+/** 1rem in browsers left at their default text size (and in tests). */
+export const DEFAULT_METRICS: Metrics = { rem: 16, sizes: {} };
 
 // Each site frame is laid out on its own (SEPARATE_CHILDREN): with INCLUDE_CHILDREN, ELK ignores
 // both the model order and the partitions inside the frames. Edges are drawn by React Flow, so
 // ELK only needs them to place nodes; links between frames are given to the root as links
 // between the frames.
-const LAYERED: LayoutOptions = {
-  "elk.algorithm": "layered",
-  "elk.direction": "DOWN",
-  "elk.separateConnectedComponents": "false",
-  "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-  "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
-  // Room for a line and the port names between two devices side by side.
-  "elk.spacing.nodeNode": "64",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "56",
-};
+function layered(rem: number): LayoutOptions {
+  return {
+    "elk.algorithm": "layered",
+    "elk.direction": "DOWN",
+    "elk.separateConnectedComponents": "false",
+    "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+    "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
+    // Room for a line and the port names between two devices side by side, and between rows.
+    "elk.spacing.nodeNode": String(4 * rem),
+    "elk.layered.spacing.nodeNodeBetweenLayers": String(3.5 * rem),
+  };
+}
 
 /**
  * Inside a frame whose devices have no order hints, ELK orders each layer to cut crossings; the
@@ -48,13 +64,16 @@ function atOrder(kids: ElkNode[], layerOf: Map<string, number>): ElkNode[] {
   return kids.map((k, i) => ({ ...k, x: i * 100_000, y: (layerOf.get(k.id) ?? 0) * 100_000 }));
 }
 
-const SITE_OPTIONS: LayoutOptions = {
-  ...LAYERED,
-  "elk.padding": "[top=60,left=24,bottom=32,right=24]",
-  // An empty frame still needs room to be seen and to drop devices into.
-  "elk.nodeSize.constraints": "[MINIMUM_SIZE]",
-  "elk.nodeSize.minimum": "(200, 140)",
-};
+function siteOptions(rem: number): LayoutOptions {
+  return {
+    ...layered(rem),
+    // Room above for the site name and the port names of the top row.
+    "elk.padding": `[top=${3.75 * rem},left=${1.5 * rem},bottom=${2 * rem},right=${1.5 * rem}]`,
+    // An empty frame still needs room to be seen and to drop devices into.
+    "elk.nodeSize.constraints": "[MINIMUM_SIZE]",
+    "elk.nodeSize.minimum": `(${12.5 * rem}, ${8.75 * rem})`,
+  };
+}
 
 export interface Box {
   x: number;
@@ -77,10 +96,11 @@ function byHint(hints: LayoutHints, fallback: (key: string) => number) {
   };
 }
 
-function leaf(node: GraphNode, layer: number | undefined): ElkNode {
+function leaf(node: GraphNode, layer: number | undefined, metrics: Metrics): ElkNode {
+  const r = NODE_REM[node.kind];
   return {
     id: node.key,
-    ...NODE_SIZE[node.kind],
+    ...(metrics.sizes[node.key] ?? { width: r.width * metrics.rem, height: r.height * metrics.rem }),
     layoutOptions: layer !== undefined ? { "elk.partitioning.partition": String(layer) } : undefined,
   };
 }
@@ -89,7 +109,7 @@ function leaf(node: GraphNode, layer: number | undefined): ElkNode {
  * Layer hints by node. A "?" or a missing end has none of its own; it goes one layer below the
  * node at the other end when that one has a layer (otherwise it would be pulled to the top).
  */
-function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
+export function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
   const out = new Map<string, number>();
   for (const n of graph.nodes) {
     const layer = hints.nodes[n.key]?.layer;
@@ -118,7 +138,9 @@ function withPartitions(children: ElkNode[], options: LayoutOptions): LayoutOpti
   return partitioned ? { ...options, "elk.partitioning.activate": "true" } : options;
 }
 
-export function toElk(graph: Graph, hints: LayoutHints): ElkNode {
+export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAULT_METRICS): ElkNode {
+  const siteOpts = siteOptions(metrics.rem);
+  const rootOpts = layered(metrics.rem);
   const inFrame = new Map<string, GraphNode[]>(graph.sites.map((s) => [s.key, []]));
   const top: GraphNode[] = [];
   /** The root-level element each node is in: its frame, or itself. */
@@ -173,23 +195,23 @@ export function toElk(graph: Graph, hints: LayoutHints): ElkNode {
   const children: ElkNode[] = [
     ...sites.map((s) => {
       const members = inFrame.get(s.key)!;
-      const kids = ordered(members, hints).map((n) => leaf(n, layerOf.get(n.key)));
+      const kids = ordered(members, hints).map((n) => leaf(n, layerOf.get(n.key), metrics));
       const hinted = members.some((n) => hints.nodes[n.key]?.order !== undefined);
       return {
         id: s.key,
         children: hinted ? atOrder(kids, layerOf) : kids,
         edges: frameEdges.get(s.key),
-        layoutOptions: withPartitions(kids, { ...SITE_OPTIONS, ...(hinted ? KEPT_ORDER : FREE_ORDER) }),
+        layoutOptions: withPartitions(kids, { ...siteOpts, ...(hinted ? KEPT_ORDER : FREE_ORDER) }),
       };
     }),
-    ...ordered(top, hints).map((n) => leaf(n, layerOf.get(n.key))),
+    ...ordered(top, hints).map((n) => leaf(n, layerOf.get(n.key), metrics)),
   ];
   // The order of the site frames and of the clouds is kept as written or as dragged.
   return {
     id: "root",
     children: atOrder(children, layerOf),
     edges: [...rootEdges.values()],
-    layoutOptions: withPartitions(children, { ...LAYERED, ...KEPT_ORDER }),
+    layoutOptions: withPartitions(children, { ...rootOpts, ...KEPT_ORDER }),
   };
 }
 

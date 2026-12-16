@@ -1,0 +1,25 @@
+drawnw: "0.1"
+network:
+  name: 長い IF 名 (試験用)
+sites:
+  - { id: hq, name: 本社 }
+clouds:
+  - { id: inet, name: インターネット }
+devices:
+  - { id: rt1, site: hq, role: router }
+  - { id: core1, site: hq, role: l3switch }
+  - { id: sw1, site: hq, role: l2switch }
+  - { id: sw2, site: hq, role: l2switch }
+  - { id: sw3, site: hq, role: l2switch }
+  - { id: sw4, site: hq, role: l2switch }
+  - { id: sw5, site: hq, role: l2switch }
+  - { id: sw6, site: hq, role: l2switch }
+links:
+  - { type: cable, endpoints: [{ device: rt1, interface: GigabitEthernet0/0/0 }, { cloud: inet }] }
+  - { type: cable, endpoints: [{ device: rt1, interface: GigabitEthernet0/0/1 }, { device: core1, interface: TenGigabitEthernet1/1/1 }] }
+  - { type: cable, endpoints: [{ device: core1, interface: GigabitEthernet1/0/1 }, { device: sw1, interface: Gi0/1 }] }
+  - { type: cable, endpoints: [{ device: core1, interface: GigabitEthernet1/0/2 }, { device: sw2, interface: Gi0/1 }] }
+  - { type: cable, endpoints: [{ device: core1, interface: GigabitEthernet1/0/3 }, { device: sw3, interface: Gi0/1 }] }
+  - { type: cable, endpoints: [{ device: core1, interface: GigabitEthernet1/0/4 }, { device: sw4, interface: Gi0/1 }] }
+  - { type: cable, endpoints: [{ device: core1, interface: GigabitEthernet1/0/5 }, { device: sw5, interface: Gi0/1 }] }
+  - { type: cable, endpoints: [{ device: core1, interface: GigabitEthernet1/0/6 }, { device: sw6, interface: Gi0/1 }] }

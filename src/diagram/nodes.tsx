@@ -85,44 +85,84 @@ export function SiteFrame({ data, selected }: NodeProps<SiteNode>) {
   );
 }
 
-/** Where the i-th of n ports goes along its side. */
-function along(side: Side, i: number, n: number): React.CSSProperties {
-  const at = `${((i + 1) / (n + 1)) * 100}%`;
-  return side === "top" || side === "bottom" ? { left: at } : { top: at };
+/**
+ * The device body and its port names. Shared with the size probe (SizeProbe.tsx), which measures
+ * a device before the layout; so everything here is sized by the text (rem / em), not set.
+ */
+export function DeviceBody({ role, label }: { role?: string; label: string }) {
+  return (
+    <>
+      <DeviceIcon role={role} />
+      <div className="whitespace-nowrap text-xs text-[var(--node-text)]">{label}</div>
+    </>
+  );
 }
 
-/** Port names sit outside the node; beside it, just above the line. */
-const LABEL_CLASS: Record<Side, string> = {
-  top: "-top-4 -translate-x-1/2",
-  bottom: "-bottom-4 -translate-x-1/2",
-  // Clear of the grip in the middle of the side.
-  left: "right-full mr-1 -mt-2 -translate-y-full",
-  right: "left-full ml-1 -mt-2 -translate-y-full",
+/** Classes of the body: at least the size every device has, with room above and below for the grips. */
+export const BODY_CLASS = "flex min-h-[5.25rem] min-w-[6rem] flex-col items-center justify-center gap-1 px-2";
+
+/** Where a port sits on its name: on the side of the name facing the node. Beside it, under the name. */
+const PORT_AT: Record<Side, React.CSSProperties> = {
+  top: { left: "50%", top: "100%" },
+  bottom: { left: "50%", top: "0" },
+  left: { left: "100%", top: "100%" },
+  right: { left: "0", top: "100%" },
+};
+
+/** Padding of a name: apart from its neighbours, and off the node on the side it is on. */
+const NAME_CLASS: Record<Side, string> = {
+  top: "px-[0.375em] pb-[0.25em]",
+  bottom: "px-[0.375em] pt-[0.25em]",
+  left: "pr-[0.375em] pt-[0.375em] pb-[0.25em]",
+  right: "pl-[0.375em] pt-[0.375em] pb-[0.25em]",
+};
+
+/** The names along one side, each with its port (none in the size probe). */
+export function PortNames({ side, names, port }: { side: Side; names: string[]; port?: (name: string) => React.ReactNode }) {
+  return names.map((name) => (
+    <div key={name} className={cn("port-label relative whitespace-nowrap text-[0.625rem] leading-none text-muted-foreground", NAME_CLASS[side])}>
+      {name}
+      {port?.(name)}
+    </div>
+  ));
+}
+
+/** Rows above and below the node, columns beside it; spread evenly along the side. */
+const SIDE_CLASS: Record<Side, string> = {
+  top: "bottom-full inset-x-0 flex justify-evenly",
+  bottom: "top-full inset-x-0 flex justify-evenly",
+  left: "right-full inset-y-0 flex flex-col items-end justify-evenly",
+  right: "left-full inset-y-0 flex flex-col items-start justify-evenly",
 };
 
 export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
   useHandles(id, data.ports.map((p) => `${p.side}:${p.name}`).join(","));
-  const bySide = (side: Side) => data.ports.filter((p) => p.side === side);
+  const severity = new Map(data.ports.map((p) => [p.name, p.severity]));
   return (
-    <div className={cn("flex h-full w-full flex-col items-center justify-center gap-1 rounded-lg", selected && "ring-2 ring-ring")}>
-      <DeviceIcon role={data.role} />
-      <div className="max-w-full truncate px-1 text-xs text-[var(--node-text)]">{data.label}</div>
-      {SIDES.map((side) =>
-        bySide(side).map((p, i, all) => (
-          <Port key={p.name} id={portHandle(p.name)} side={side} severity={p.severity} style={along(side, i, all.length)} />
-        )),
-      )}
-      {SIDES.map((side) =>
-        bySide(side).map((p, i, all) => (
-          <span
-            key={`label-${p.name}`}
-            className={cn("port-label pointer-events-none absolute text-[10px] leading-3 whitespace-nowrap text-muted-foreground", LABEL_CLASS[side])}
-            style={along(side, i, all.length)}
-          >
-            {p.name}
-          </span>
-        )),
-      )}
+    <div className={cn("relative h-full w-full rounded-lg", selected && "ring-2 ring-ring")}>
+      <div className={cn("absolute inset-0", BODY_CLASS)}>
+        <DeviceBody role={data.role} label={data.label} />
+      </div>
+      {SIDES.map((side) => {
+        const names = data.ports.filter((p) => p.side === side).map((p) => p.name);
+        if (names.length === 0) return null;
+        return (
+          <div key={side} className={cn("pointer-events-none absolute", SIDE_CLASS[side])}>
+            <PortNames
+              side={side}
+              names={names}
+              port={(name) => (
+                <Port
+                  id={portHandle(name)}
+                  side={side}
+                  severity={severity.get(name)}
+                  style={{ ...PORT_AT[side], right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }}
+                />
+              )}
+            />
+          </div>
+        );
+      })}
       <Grip />
     </div>
   );

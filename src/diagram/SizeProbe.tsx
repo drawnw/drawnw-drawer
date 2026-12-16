@@ -1,0 +1,74 @@
+// Measures each device with its port names before the layout: the browser lays out
+// the text, so the size fits whatever the names, the font and the text size the browser is set to.
+import { useLayoutEffect, useRef } from "react";
+import type { Metrics } from "@/layout/elk";
+import type { Graph } from "./graph";
+import type { Side } from "./flow";
+import { BODY_CLASS, DeviceBody, PortNames } from "./nodes";
+
+const SIDES = ["top", "bottom", "left", "right"] as const;
+
+/** The px of 1rem: the root font size, as the browser is set. */
+function remPx(): number {
+  return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+}
+
+export function SizeProbe({
+  graph,
+  sides,
+  onMeasure,
+}: {
+  graph: Graph;
+  sides: Map<string, Side>;
+  onMeasure: (metrics: Metrics) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const report = useRef(onMeasure);
+  useLayoutEffect(() => {
+    report.current = onMeasure;
+  });
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = root.current;
+      if (!el) return;
+      const sizes: Metrics["sizes"] = {};
+      for (const device of el.querySelectorAll<HTMLElement>("[data-probe]")) {
+        const box = (part: string) => device.querySelector(`[data-part="${part}"]`)?.getBoundingClientRect();
+        const body = box("body");
+        const w = Math.max(body?.width ?? 0, box("top")?.width ?? 0, box("bottom")?.width ?? 0);
+        const h = Math.max(body?.height ?? 0, box("left")?.height ?? 0, box("right")?.height ?? 0);
+        sizes[device.dataset.probe!] = { width: Math.ceil(w), height: Math.ceil(h) };
+      }
+      report.current({ rem: remPx(), sizes });
+    };
+    measure();
+    // The font is loaded from the bundle: measure again once it is in.
+    let current = true;
+    void document.fonts?.ready.then(() => current && measure());
+    return () => {
+      current = false;
+    };
+  }, [graph, sides]);
+
+  return (
+    <div ref={root} aria-hidden className="pointer-events-none invisible fixed top-0 left-0 overflow-hidden">
+      {graph.nodes.map((n) => {
+        if (n.kind !== "device") return null;
+        const on = (side: (typeof SIDES)[number]) => n.ports.filter((p) => (sides.get(`${n.key}#${p}`) ?? "bottom") === side);
+        return (
+          <div key={n.key} data-probe={n.key} className="absolute">
+            <div data-part="body" className={`w-max ${BODY_CLASS}`}>
+              <DeviceBody role={n.role} label={n.label} />
+            </div>
+            {SIDES.map((side) => (
+              <div key={side} data-part={side} className={side === "top" || side === "bottom" ? "flex w-max" : "flex w-max flex-col"}>
+                <PortNames side={side} names={on(side)} />
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

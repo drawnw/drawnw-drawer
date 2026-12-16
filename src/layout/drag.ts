@@ -22,9 +22,6 @@ export interface DropResult {
   marker: { frame: string | null; x: number; y: number; height: number };
 }
 
-/** Nodes whose centres are closer than this vertically are on the same row. */
-const ROW_TOLERANCE = 40;
-
 function absolute(graph: Graph, positions: Positions, key: string): Box | undefined {
   const box = positions.get(key);
   if (!box) return undefined;
@@ -42,7 +39,9 @@ function rows(boxes: { key: string; box: Box }[]): { key: string; box: Box }[][]
   const out: { key: string; box: Box }[][] = [];
   for (const b of sorted) {
     const last = out[out.length - 1];
-    if (last && Math.abs(centre(last[0]!.box).y - centre(b.box).y) <= ROW_TOLERANCE) last.push(b);
+    // On the same row when its centre is level with the first of the row (devices differ in height).
+    const first = last?.[0]!.box;
+    if (last && first && centre(b.box).y > first.y && centre(b.box).y < first.y + first.height) last.push(b);
     else out.push([b]);
   }
   for (const r of out) r.sort((a, b) => centre(a.box).x - centre(b.box).x);
