@@ -9,16 +9,13 @@
 
 ## 開発
 
-drawnw-core を同じ親ディレクトリに clone し、先に npm パッケージをビルドしておく
-(`@drawnw/core` が npm に公開されるまでの間)。
-
 ```console
-$ (cd ../drawnw-core/bindings/ts && npm ci && npm run build)
 $ npm install
 $ npm run dev
 ```
 
-`@drawnw/core` はコピーで取り込む (`.npmrc` の `install-links`)。drawnw-core をビルドし直したら `npm install` をやり直す。
+テストは drawnw-core のテスト用ファイル (`crates/drawnw-check/tests/fixtures`) を使う。
+drawnw-core を同じ親ディレクトリに clone しておく (別の場所に置くときは `DRAWNW_CORE_DIR` でその場所を指定する)。
 
 | コマンド | 内容 |
 |---|---|
