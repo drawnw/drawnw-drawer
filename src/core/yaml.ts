@@ -6,19 +6,19 @@ import { Document, isMap, isScalar, isSeq, type Node, type Pair, YAMLMap, YAMLSe
 
 type Shape = { order: string[]; children?: Record<string, Shape | { items: Shape; flow?: boolean }> };
 
-const ENDPOINT: Shape = { order: ["device", "interface", "cloud", "unknown"] };
+const ENDPOINT: Shape = { order: ["device", "interface", "cloud", "unknown", "none"] };
 const INTERFACE: Shape = {
-  order: ["name", "ipv4", "ipv6", "lag", "mgmt", "segments", "description"],
+  order: ["id", "name", "ipv4", "ipv6", "lag", "mgmt", "segments", "description"],
   children: { segments: { items: { order: [] }, flow: true } },
 };
 const ROOT: Shape = {
-  order: ["drawnw", "network", "sites", "devices", "clouds", "circuits", "links", "segments"],
+  order: ["drawnw", "network", "areas", "devices", "clouds", "circuits", "links", "segments"],
   children: {
-    network: { order: ["name", "description"] },
-    sites: { items: { order: ["id", "name", "location", "description"] } },
+    network: { order: ["id", "name", "description"] },
+    areas: { items: { order: ["id", "name", "parent", "location", "description"] } },
     devices: {
       items: {
-        order: ["id", "site", "role", "platform", "redundancy_group", "interfaces", "description"],
+        order: ["id", "name", "area", "role", "platform", "redundancy_group", "interfaces", "description"],
         children: { interfaces: { items: INTERFACE } },
       },
     },
@@ -34,8 +34,8 @@ const ROOT: Shape = {
     },
     segments: {
       items: {
-        order: ["id", "sites", "name", "vlan", "ipv4", "ipv6", "description"],
-        children: { sites: { items: { order: [] }, flow: true } },
+        order: ["id", "areas", "name", "vlan", "ipv4", "ipv6", "description"],
+        children: { areas: { items: { order: [] }, flow: true } },
       },
     },
   },

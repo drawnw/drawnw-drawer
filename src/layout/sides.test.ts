@@ -5,9 +5,9 @@ import { predictSides } from "./sides";
 
 const ep = (device: string, i: string) => ({ device, interface: i });
 const doc = {
-  sites: [{ id: "a" }],
+  areas: [{ id: "a" }],
   clouds: [{ id: "c" }],
-  devices: [{ id: "sw", site: "a" }, { id: "rt", site: "a" }, { id: "x", site: "a" }],
+  devices: [{ id: "sw", area: "a" }, { id: "rt", area: "a" }, { id: "x", area: "a" }],
   links: [
     { type: "cable", endpoints: [ep("sw", "e0"), ep("rt", "lan")] },
     { type: "cable", endpoints: [{ cloud: "c" }, ep("rt", "wan")] },
@@ -21,7 +21,7 @@ it("puts ports towards the cloud on top, away from it at the bottom", () => {
 });
 
 it("puts ports beside when the ends are dragged onto the same row", () => {
-  const hints = { sites: [], nodes: { "device:sw": { order: 1, layer: 1 }, "device:x": { order: 0, layer: 1 }, "device:rt": { order: 0, layer: 0 } } };
+  const hints = { areas: [], nodes: { "device:sw": { order: 1, layer: 1 }, "device:x": { order: 0, layer: 1 }, "device:rt": { order: 0, layer: 0 } } };
   const sides = Object.fromEntries(predictSides(toGraph(doc), hints));
   expect(sides).toMatchObject({ "device:sw#e1": "left", "device:x#e0": "right", "device:sw#e0": "top" });
 });

@@ -4,10 +4,10 @@ import { toFlow } from "./flow";
 
 describe("toFlow", () => {
   const doc = {
-    sites: [{ id: "a", name: "A" }],
+    areas: [{ id: "a", name: "A" }],
     devices: [
-      { id: "r", site: "a" },
-      { id: "s", site: "a" },
+      { id: "r", area: "a" },
+      { id: "s", area: "a" },
     ],
     clouds: [{ id: "c", name: "C" }],
     links: [
@@ -16,16 +16,16 @@ describe("toFlow", () => {
     ],
   };
   const pos = new Map([
-    ["site:a", { x: 0, y: 200, width: 300, height: 300 }],
+    ["area:a", { x: 0, y: 200, width: 300, height: 300 }],
     ["device:r", { x: 10, y: 40, width: 96, height: 72 }],
     ["device:s", { x: 10, y: 160, width: 96, height: 72 }],
     ["cloud:c", { x: 0, y: 0, width: 120, height: 64 }],
   ]);
 
-  it("nests devices in their site and puts ports on the side facing the other end", () => {
+  it("nests devices in their area and puts ports on the side facing the other end", () => {
     const { nodes, edges } = toFlow(toGraph(doc), pos);
     const r = nodes.find((n) => n.id === "device:r")!;
-    expect(r.parentId).toBe("site:a");
+    expect(r.parentId).toBe("area:a");
     expect(r.data).toMatchObject({ ports: [{ name: "e0", side: "bottom" }, { name: "wan", side: "top" }] });
     expect(nodes.find((n) => n.id === "device:s")!.data).toMatchObject({ ports: [{ name: "e1", side: "top" }] });
     expect(edges[1]).toMatchObject({ source: "device:r", sourceHandle: "p:wan", target: "cloud:c", targetHandle: "s:bottom" });
@@ -49,7 +49,7 @@ describe("toFlow", () => {
 
   it("puts ports on the left and right when the other end is on the same row", () => {
     const beside = new Map([
-      ["site:a", { x: 0, y: 200, width: 300, height: 300 }],
+      ["area:a", { x: 0, y: 200, width: 300, height: 300 }],
       ["device:r", { x: 10, y: 40, width: 96, height: 72 }],
       ["device:s", { x: 150, y: 40, width: 96, height: 72 }],
       ["cloud:c", { x: 0, y: 0, width: 120, height: 64 }],
@@ -61,15 +61,15 @@ describe("toFlow", () => {
 
   it("orders the ports on a side by where their lines go", () => {
     const fan = {
-      sites: [{ id: "a" }],
-      devices: [{ id: "core", site: "a" }, { id: "l", site: "a" }, { id: "r", site: "a" }],
+      areas: [{ id: "a" }],
+      devices: [{ id: "core", area: "a" }, { id: "l", area: "a" }, { id: "r", area: "a" }],
       links: [
         { type: "cable", endpoints: [{ device: "core", interface: "ge1" }, { device: "r", interface: "e0" }] },
         { type: "cable", endpoints: [{ device: "core", interface: "ge2" }, { device: "l", interface: "e0" }] },
       ],
     };
     const p = new Map([
-      ["site:a", { x: 0, y: 0, width: 400, height: 300 }],
+      ["area:a", { x: 0, y: 0, width: 400, height: 300 }],
       ["device:core", { x: 150, y: 40, width: 96, height: 72 }],
       ["device:l", { x: 10, y: 180, width: 96, height: 72 }],
       ["device:r", { x: 290, y: 180, width: 96, height: 72 }],

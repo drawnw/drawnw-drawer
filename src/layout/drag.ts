@@ -1,13 +1,13 @@
 // What a drag means. Nodes cannot be put anywhere: a drop changes the order,
-// the layer or the site, and the layout is computed again.
+// the layer or the area, and the layout is computed again.
 //
 // When a node is dropped in a frame, the rows (layers) and order of every node in that frame are
 // written as hints, as they are seen now. Otherwise ELK would put the nodes without a layer hint
 // on the top layer as soon as one node has one.
-import { type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
+import { containerOf, type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
 import type { DocOp } from "@/model/docop";
 import { setField } from "@/model/ops";
-import type { Box, Positions } from "./elk";
+import { absoluteBox, type Box, type Positions } from "./elk";
 import type { LayoutHints } from "./hints";
 
 export interface Point {
@@ -20,15 +20,6 @@ export interface DropResult {
   ops: DocOp[];
   /** Where the node will go, for the drop indicator (absolute). */
   marker: { frame: string | null; x: number; y: number; height: number };
-}
-
-function absolute(graph: Graph, positions: Positions, key: string): Box | undefined {
-  const box = positions.get(key);
-  if (!box) return undefined;
-  const node = graph.nodes.find((n) => n.key === key);
-  const parent = node && node.kind !== "cloud" ? node.parent : undefined;
-  const frame = parent !== undefined ? positions.get(parent) : undefined;
-  return frame ? { ...box, x: box.x + frame.x, y: box.y + frame.y } : box;
 }
 
 const centre = (b: Box): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
@@ -75,12 +66,15 @@ function arrange(members: { key: string; box: Box }[], key: string, size: Box, p
   return { nodes, marker: { x, y, height: size.height } };
 }
 
-function frameAt(graph: Graph, positions: Positions, point: Point): string | null {
-  for (const s of graph.sites) {
-    const b = positions.get(s.key);
-    if (b && point.x >= b.x && point.x <= b.x + b.width && point.y >= b.y && point.y <= b.y + b.height) return s.key;
+/** The innermost frame at `point` (absolute), or null outside every frame. */
+export function frameAt(graph: Graph, positions: Positions, point: Point): string | null {
+  // Frames are listed parents first, so the last one containing the point is the innermost.
+  let found: string | null = null;
+  for (const a of graph.areas) {
+    const b = absoluteBox(graph, positions, a.key);
+    if (b && point.x >= b.x && point.x <= b.x + b.width && point.y >= b.y && point.y <= b.y + b.height) found = a.key;
   }
-  return null;
+  return found;
 }
 
 /**
@@ -95,8 +89,7 @@ export function dropNode(
   key: string,
   point: Point,
 ): DropResult | null {
-  const site = graph.sites.find((s) => s.key === key);
-  if (site) return dropSite(graph, positions, hints, key, point);
+  if (graph.areas.some((a) => a.key === key)) return dropArea(graph, positions, hints, key, point);
   const node = graph.nodes.find((n) => n.key === key);
   const box = positions.get(key);
   if (!node || !box) return null;
@@ -105,16 +98,16 @@ export function dropNode(
     const frame = frameAt(graph, positions, point) ?? node.parent;
     const ops: DocOp[] = [];
     if (frame !== node.parent) {
-      // Moving to another frame changes the device's site (to none for the unassigned frame).
-      const target = graph.sites.find((s) => s.key === frame);
-      if (frame === UNASSIGNED) ops.push(...setField(doc, ["devices", node.index, "site"], undefined));
-      else if (target?.id !== undefined) ops.push(...setField(doc, ["devices", node.index, "site"], target.id));
+      // Moving to another frame changes the device's area (to none for the unassigned frame).
+      const target = graph.areas.find((a) => a.key === frame);
+      if (frame === UNASSIGNED) ops.push(...setField(doc, ["devices", node.index, "area"], undefined));
+      else if (target?.id !== undefined) ops.push(...setField(doc, ["devices", node.index, "area"], target.id));
       else return null;
     }
     const members = graph.nodes
       .filter((n): n is Extract<GraphNode, { kind: "device" }> => n.kind === "device" && n.parent === frame && n.key !== key)
       .flatMap((n) => {
-        const b = absolute(graph, positions, n.key);
+        const b = absoluteBox(graph, positions, n.key);
         return b ? [{ key: n.key, box: b }] : [];
       });
     const { nodes, marker } = arrange(members, key, box, point);
@@ -134,16 +127,23 @@ export function dropNode(
   return null;
 }
 
-function dropSite(graph: Graph, positions: Positions, hints: LayoutHints, key: string, point: Point): DropResult | null {
-  const frames = graph.sites
-    .filter((s) => s.key !== UNASSIGNED && s.id !== undefined && positions.has(s.key))
-    .map((s) => ({ id: s.id!, key: s.key, box: positions.get(s.key)! }));
+/**
+ * A frame is dragged among the frames in the same frame (or at the top): only their order changes.
+ * Which frame an area is in is its `parent`, set in the properties panel.
+ */
+function dropArea(graph: Graph, positions: Positions, hints: LayoutHints, key: string, point: Point): DropResult | null {
+  const parent = containerOf(graph, key);
+  const frames = graph.areas
+    .filter((a) => a.key !== UNASSIGNED && a.id !== undefined && a.parent === parent && positions.has(a.key))
+    .map((a) => ({ id: a.id!, key: a.key, box: absoluteBox(graph, positions, a.key)! }));
   const moved = frames.find((f) => f.key === key);
   if (!moved) return null;
   const others = frames.filter((f) => f.key !== key).sort((a, b) => centre(a.box).x - centre(b.box).x);
   const index = others.filter((f) => centre(f.box).x < point.x).length;
   const order = [...others.slice(0, index), moved, ...others.slice(index)].map((f) => f.id);
+  // Frames elsewhere keep their place in the hints.
+  const areas = [...hints.areas.filter((id) => !order.includes(id)), ...order];
   const left = others[index - 1]?.box;
   const x = left ? left.x + left.width + 20 : (others[0]?.box.x ?? point.x) - 20;
-  return { hints: { ...hints, sites: order }, ops: [], marker: { frame: null, x, y: moved.box.y, height: moved.box.height } };
+  return { hints: { ...hints, areas }, ops: [], marker: { frame: parent ?? null, x, y: moved.box.y, height: moved.box.height } };
 }

@@ -3,9 +3,9 @@ import type { Diagnostic } from "@/core/protocol";
 import { marksOf, targetOf } from "./marks";
 
 const doc = {
-  network: { name: "n" },
-  sites: [{ id: "s" }],
-  devices: [{ id: "d", interfaces: [{ name: "e0" }, { name: "e1" }] }],
+  network: { id: "n" },
+  areas: [{ id: "s" }],
+  devices: [{ id: "d", interfaces: [{ id: "e0" }, { id: "e1" }] }],
   clouds: [{ id: "c" }],
   circuits: [{ id: "k" }],
   links: [
@@ -17,8 +17,8 @@ const doc = {
 
 describe("targetOf", () => {
   it.each([
-    ["/sites/0", { kind: "node", key: "site:s" }],
-    ["/sites/0/name", { kind: "node", key: "site:s" }],
+    ["/areas/0", { kind: "node", key: "area:s" }],
+    ["/areas/0/name", { kind: "node", key: "area:s" }],
     ["/devices/0", { kind: "node", key: "device:d" }],
     ["/devices/0/site", { kind: "node", key: "device:d" }],
     ["/devices/0/interfaces/1/ipv4", { kind: "port", key: "device:d", port: "e1" }],
@@ -26,7 +26,7 @@ describe("targetOf", () => {
     ["/clouds/0/kind", { kind: "node", key: "cloud:c" }],
     ["/links/1/endpoints/0", { kind: "link", key: "link:1" }],
     ["/circuits/0/provider", { kind: "circuit", index: 0, links: ["link:0"] }],
-    ["/segments/0/sites/0", { kind: "segment", index: 0 }],
+    ["/segments/0/areas/0", { kind: "segment", index: 0 }],
     ["", { kind: "none" }],
     ["/network/name", { kind: "none" }],
     ["/devices/5", { kind: "none" }],

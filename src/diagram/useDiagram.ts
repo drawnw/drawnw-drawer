@@ -17,7 +17,7 @@ const EMPTY: Positions = new Map();
 export function useDiagram() {
   const document = useDocumentStore((s) => s.document);
   const layout = useDocumentStore((s) => s.layout);
-  const loose = useUiStore((s) => s.looseUnknowns);
+  const loose = useUiStore((s) => s.loosePlaceholders);
   const selected = useUiStore((s) => s.selected);
   const graph = useMemo(() => toGraph(document, loose), [document, loose]);
   const [laidOut, setLaidOut] = useState<{ graph: ReturnType<typeof toGraph>; positions: Positions } | null>(null);

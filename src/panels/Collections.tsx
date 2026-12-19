@@ -79,25 +79,25 @@ export function Circuits({ marks }: { marks: Map<number, Severity> }) {
 
 export function Segments({ marks }: { marks: Map<number, Severity> }) {
   const value = useDocumentStore((s) => s.document);
-  const siteIds = items(value, "sites").flatMap((s) => (isObject(s) && str(s.id) ? [str(s.id)!] : []));
+  const areaIds = items(value, "areas").flatMap((a) => (isObject(a) && str(a.id) ? [str(a.id)!] : []));
   return (
     <div className="flex flex-col gap-3">
       {items(value, "segments").map((g, i) => {
         const o = isObject(g) ? g : {};
         const p = (f: string) => ["segments", i, f];
-        const sites = arr(o.sites);
-        const toggleSite = (id: string, on: boolean | undefined) => {
-          const next = on ? [...sites, id] : sites.filter((x) => x !== id);
-          apply(isObject(g) ? [{ op: "set", pointer: `/segments/${i}/sites`, value: next }] : []);
+        const areas = arr(o.areas);
+        const toggleArea = (id: string, on: boolean | undefined) => {
+          const next = on ? [...areas, id] : areas.filter((x) => x !== id);
+          apply(isObject(g) ? [{ op: "set", pointer: `/segments/${i}/areas`, value: next }] : []);
         };
         return (
           <Item key={i} title={str(o.id) ?? `(segments[${i}])`} severity={marks.get(i)} onDelete={() => apply(removeItem(doc(), "segments", i))} testId={`segment-${i}`}>
             <TextField label="ID" value={o.id} onCommit={(v) => v !== "" && apply(renameId(doc(), "segments", i, v))} />
             <TextField label="名前 (name)" value={o.name} onCommit={set(p("name"))} />
             <div className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">拠点 (sites)</span>
-              {siteIds.map((id) => (
-                <CheckField key={id} label={id} value={sites.includes(id)} onChange={(on) => toggleSite(id, on)} />
+              <span className="text-xs text-muted-foreground">エリア (areas)</span>
+              {areaIds.map((id) => (
+                <CheckField key={id} label={id} value={areas.includes(id)} onChange={(on) => toggleArea(id, on)} />
               ))}
             </div>
             <TextField
@@ -111,7 +111,7 @@ export function Segments({ marks }: { marks: Map<number, Severity> }) {
           </Item>
         );
       })}
-      <AddButton label="セグメントを追加" testId="add-segment" onClick={() => apply(addSegment(doc(), siteIds.slice(0, 1)).ops)} />
+      <AddButton label="セグメントを追加" testId="add-segment" onClick={() => apply(addSegment(doc(), areaIds.slice(0, 1)).ops)} />
     </div>
   );
 }

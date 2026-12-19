@@ -11,7 +11,7 @@ export type DeepPartial<T> = T extends readonly (infer U)[]
 export type Draft = DeepPartial<DrawnwDocument>;
 
 /** Collections whose items have an `id`. */
-export const COLLECTIONS = ["sites", "devices", "clouds", "circuits", "segments"] as const;
+export const COLLECTIONS = ["areas", "devices", "clouds", "circuits", "segments"] as const;
 export type Collection = (typeof COLLECTIONS)[number];
 
 export type JsonObject = { [key: string]: unknown };
@@ -40,7 +40,12 @@ export function indexOfId(doc: unknown, collection: Collection, id: string): num
   return items(doc, collection).findIndex((it) => isObject(it) && it.id === id);
 }
 
-/** A new document (start from `drawnw` and `network.name` only). */
-export function emptyDocument(name = "network"): Draft {
-  return { drawnw: "0.1", network: { name } };
+/** A new document (start from `drawnw` and `network.id` only). */
+export function emptyDocument(id = "network"): Draft {
+  return { drawnw: "0.2", network: { id } };
+}
+
+/** What to call an item on screen: its name, else its id. */
+export function labelOf(item: unknown): string | undefined {
+  return isObject(item) ? (str(item.name) ?? str(item.id)) : undefined;
 }

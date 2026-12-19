@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { emptyHints } from "@/layout/hints";
 import { currentYaml, exportFiles, losesComments } from "./export";
 
-const value = { drawnw: "0.1", network: { name: "n" } };
-const text = '# comment\ndrawnw: "0.1"\nnetwork: { name: n }\n';
+const value = { drawnw: "0.2", network: { id: "n" } };
+const text = '# comment\ndrawnw: "0.2"\nnetwork: { id: n }\n';
 const source = { name: "net", text, value, hasComments: true };
 
 describe("export", () => {
@@ -13,8 +13,8 @@ describe("export", () => {
   });
 
   it("writes generated YAML, and warns about comments, once the content changed", () => {
-    const changed = { ...value, network: { name: "m" } };
-    expect(currentYaml({ document: changed, source })).toBe('drawnw: "0.1"\nnetwork:\n  name: m\n');
+    const changed = { ...value, network: { id: "m" } };
+    expect(currentYaml({ document: changed, source })).toBe('drawnw: "0.2"\nnetwork:\n  id: m\n');
     expect(losesComments({ document: changed, source })).toBe(true);
     expect(losesComments({ document: changed, source: { ...source, hasComments: false } })).toBe(false);
   });

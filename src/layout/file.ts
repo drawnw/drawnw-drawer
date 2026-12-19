@@ -3,7 +3,7 @@
 import { isObject } from "@/model/draft";
 import type { LayoutHints, NodeHint } from "./hints";
 
-export const LAYOUT_VERSION = "0.1";
+export const LAYOUT_VERSION = "0.2";
 export const LAYOUT_SUFFIX = ".drawnw-layout.json";
 
 const isIndex = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
@@ -11,7 +11,8 @@ const isIndex = (v: unknown): v is number => typeof v === "number" && Number.isI
 export function readLayoutFile(text: string): LayoutHints {
   const json: unknown = JSON.parse(text);
   if (!isObject(json)) throw new Error("not a layout file");
-  const sites = Array.isArray(json.sites) ? json.sites.filter((s): s is string => typeof s === "string") : [];
+  // Files written for drawnw 0.1 (layout "0.1") had `sites`; their hints are not carried over.
+  const areas = Array.isArray(json.areas) ? json.areas.filter((s): s is string => typeof s === "string") : [];
   const nodes: Record<string, NodeHint> = {};
   if (isObject(json.nodes)) {
     for (const [key, v] of Object.entries(json.nodes)) {
@@ -22,9 +23,9 @@ export function readLayoutFile(text: string): LayoutHints {
       if (hint.order !== undefined || hint.layer !== undefined) nodes[key] = hint;
     }
   }
-  return { sites, nodes };
+  return { areas, nodes };
 }
 
 export function writeLayoutFile(hints: LayoutHints): string {
-  return JSON.stringify({ drawnwLayout: LAYOUT_VERSION, sites: hints.sites, nodes: hints.nodes }, null, 2) + "\n";
+  return JSON.stringify({ drawnwLayout: LAYOUT_VERSION, areas: hints.areas, nodes: hints.nodes }, null, 2) + "\n";
 }

@@ -25,7 +25,7 @@ export interface DocumentState {
 
   apply(ops: readonly DocOp[]): void;
   setLayout(layout: LayoutHints): void;
-  /** Content and hints changed by one action (e.g. a drag to another site): one undo step. */
+  /** Content and hints changed by one action (e.g. a drag to another area): one undo step. */
   update(ops: readonly DocOp[], layout: LayoutHints): void;
   /** Starts over from a loaded file (or a new document when `source` is null). History is cleared. */
   reset(document: unknown, source: Source | null, layout?: LayoutHints): void;

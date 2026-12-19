@@ -1,7 +1,7 @@
 // Which side of its device each port will be on, known before the layout: a device
 // is measured with its port names on these sides, and laid out at that size. Deciding the sides
 // from the layout instead would change the sizes, and so the layout, again.
-import type { Graph } from "@/diagram/graph";
+import { containerOf, type Graph } from "@/diagram/graph";
 import type { Side } from "@/diagram/flow";
 import { layers } from "./elk";
 import type { LayoutHints } from "./hints";
@@ -11,7 +11,7 @@ import { distances, downward } from "./orient";
 export function predictSides(graph: Graph, hints: LayoutHints): Map<string, Side> {
   const dist = distances(graph);
   const layerOf = layers(graph, hints);
-  const parent = new Map(graph.nodes.map((n) => [n.key, n.kind === "cloud" ? undefined : n.parent]));
+  const parent = new Map(graph.nodes.map((n) => [n.key, containerOf(graph, n.key)]));
   const out = new Map<string, Side>();
   const set = (node: string, port: string | undefined, side: Side) => {
     if (port !== undefined) out.set(`${node}#${port}`, side);

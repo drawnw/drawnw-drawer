@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { toGraph } from "@/diagram/graph";
 import { emptyHints, type LayoutHints } from "./hints";
-import { positionsOf, toElk } from "./elk";
+import { absoluteBox, positionsOf, toElk } from "./elk";
 
 const FIXTURES = join(
   process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../../drawnw-core"),
@@ -29,93 +29,93 @@ describe("layout of every drawnw-core test file", () => {
     if (!p.ok) return;
     const { graph, pos } = await layout(p.value);
     for (const n of graph.nodes) expect(pos.has(n.key), n.key).toBe(true);
-    for (const s of graph.sites) expect(pos.has(s.key), s.key).toBe(true);
+    for (const s of graph.areas) expect(pos.has(s.key), s.key).toBe(true);
   });
 });
 
 describe("hints", () => {
   const doc = {
-    sites: [{ id: "a" }, { id: "b" }],
+    areas: [{ id: "a" }, { id: "b" }],
     devices: [
-      { id: "r", site: "a" },
-      { id: "s", site: "a" },
-      { id: "t", site: "a" },
-      { id: "u", site: "b" },
+      { id: "r", area: "a" },
+      { id: "s", area: "a" },
+      { id: "t", area: "a" },
+      { id: "u", area: "b" },
     ],
   };
 
-  it("orders devices in a site by `order`, others as written", async () => {
-    const { pos } = await layout(doc, { sites: [], nodes: { "device:t": { order: 0 }, "device:s": { order: 1 } } });
+  it("orders devices in a area by `order`, others as written", async () => {
+    const { pos } = await layout(doc, { areas: [], nodes: { "device:t": { order: 0 }, "device:s": { order: 1 } } });
     const x = (k: string) => pos.get(k)!.x;
     expect(x("device:t")).toBeLessThan(x("device:s"));
     expect(x("device:s")).toBeLessThan(x("device:r"));
   });
 
   it("puts devices on the hinted layer, with or without hints on the others", async () => {
-    const { pos } = await layout(doc, { sites: [], nodes: { "device:s": { layer: 1 }, "device:r": { layer: 0 } } });
+    const { pos } = await layout(doc, { areas: [], nodes: { "device:s": { layer: 1 }, "device:r": { layer: 0 } } });
     const y = (k: string) => pos.get(k)!.y;
     expect(y("device:s")).toBeGreaterThan(y("device:r"));
     expect(y("device:t")).toBeGreaterThanOrEqual(0);
   });
 
-  it("orders site frames by `sites`", async () => {
+  it("orders area frames by `areas`", async () => {
     const plain = await layout(doc);
-    expect(plain.pos.get("site:a")!.x).toBeLessThan(plain.pos.get("site:b")!.x);
-    const hinted = await layout(doc, { sites: ["b", "a"], nodes: {} });
-    expect(hinted.pos.get("site:b")!.x).toBeLessThan(hinted.pos.get("site:a")!.x);
+    expect(plain.pos.get("area:a")!.x).toBeLessThan(plain.pos.get("area:b")!.x);
+    const hinted = await layout(doc, { areas: ["b", "a"], nodes: {} });
+    expect(hinted.pos.get("area:b")!.x).toBeLessThan(hinted.pos.get("area:a")!.x);
   });
 
-  it("puts devices without a known site, and ? next to their device, in frames", async () => {
+  it("puts devices without a known area, and ? next to their device, in frames", async () => {
     const d = {
-      sites: [{ id: "a" }],
-      devices: [{ id: "r", site: "a" }, { id: "x" }],
+      areas: [{ id: "a" }],
+      devices: [{ id: "r", area: "a" }, { id: "x" }],
       links: [{ type: "cable", endpoints: [{ device: "r", interface: "e0" }, { unknown: true }] }],
     };
     const graph = toGraph(d);
-    expect(graph.sites.map((s) => s.key)).toEqual(["site:a", "site:?"]);
-    expect(graph.nodes.find((n) => n.key === "unknown:r/e0")).toMatchObject({ parent: "site:a" });
+    expect(graph.areas.map((s) => s.key)).toEqual(["area:a", "area:?"]);
+    expect(graph.nodes.find((n) => n.key === "unknown:r/e0")).toMatchObject({ parent: "area:a" });
     const { pos } = await layout(d);
     expect(pos.has("unknown:r/e0")).toBe(true);
   });
 });
 
-it("puts clouds above the sites they connect", async () => {
+it("puts clouds above the areas they connect", async () => {
   const doc = {
-    sites: [{ id: "a" }],
-    devices: [{ id: "r", site: "a" }],
+    areas: [{ id: "a" }],
+    devices: [{ id: "r", area: "a" }],
     clouds: [{ id: "c" }],
     links: [{ type: "carrier", endpoints: [{ device: "r", interface: "wan" }, { cloud: "c" }] }],
   };
   const { pos } = await layout(doc);
-  expect(pos.get("cloud:c")!.y).toBeLessThan(pos.get("site:a")!.y);
+  expect(pos.get("cloud:c")!.y).toBeLessThan(pos.get("area:a")!.y);
 });
 
-it("gives an empty site frame a size", async () => {
-  const { pos } = await layout({ sites: [{ id: "a" }] });
-  expect(pos.get("site:a")!.width).toBeGreaterThanOrEqual(200);
-  expect(pos.get("site:a")!.height).toBeGreaterThanOrEqual(140);
+it("gives an empty area frame a size", async () => {
+  const { pos } = await layout({ areas: [{ id: "a" }] });
+  expect(pos.get("area:a")!.width).toBeGreaterThanOrEqual(200);
+  expect(pos.get("area:a")!.height).toBeGreaterThanOrEqual(140);
 });
 
 it("puts a ? one layer below its device when the frame has layers", async () => {
   const doc = {
-    sites: [{ id: "a" }],
-    devices: [{ id: "r", site: "a" }, { id: "s", site: "a" }],
+    areas: [{ id: "a" }],
+    devices: [{ id: "r", area: "a" }, { id: "s", area: "a" }],
     links: [{ type: "cable", endpoints: [{ device: "s", interface: "e" }, { unknown: true }] }],
   };
-  const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "device:s": { order: 1, layer: 1 } } });
+  const { pos } = await layout(doc, { areas: [], nodes: { "device:r": { order: 0, layer: 0 }, "device:s": { order: 1, layer: 1 } } });
   expect(pos.get("unknown:s/e")!.y).toBeGreaterThan(pos.get("device:s")!.y);
 });
 
 it("keeps linked devices side by side when they are hinted to the same layer", async () => {
   const ep = (device: string, i: string) => ({ device, interface: i });
   const doc = {
-    sites: [{ id: "a" }],
-    devices: [{ id: "r", site: "a" }, { id: "s", site: "a" }],
+    areas: [{ id: "a" }],
+    devices: [{ id: "r", area: "a" }, { id: "s", area: "a" }],
     links: [{ type: "cable", endpoints: [ep("r", "e0"), ep("s", "e0")] }],
   };
   const plain = await layout(doc);
   expect(plain.pos.get("device:s")!.y).toBeGreaterThan(plain.pos.get("device:r")!.y);
-  const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "device:s": { order: 1, layer: 0 } } });
+  const { pos } = await layout(doc, { areas: [], nodes: { "device:r": { order: 0, layer: 0 }, "device:s": { order: 1, layer: 0 } } });
   expect(pos.get("device:s")!.y).toBe(pos.get("device:r")!.y);
   expect(pos.get("device:s")!.x).toBeGreaterThan(pos.get("device:r")!.x);
 });
@@ -123,13 +123,13 @@ it("keeps linked devices side by side when they are hinted to the same layer", a
 it("still lays out links between frames whose devices have the same layer number", async () => {
   const ep = (device: string, i: string) => ({ device, interface: i });
   const doc = {
-    sites: [{ id: "a" }, { id: "b" }],
-    devices: [{ id: "r", site: "a" }, { id: "s", site: "b" }],
+    areas: [{ id: "a" }, { id: "b" }],
+    devices: [{ id: "r", area: "a" }, { id: "s", area: "b" }],
     clouds: [{ id: "c" }],
     links: [{ type: "carrier", endpoints: [ep("r", "wan"), { cloud: "c" }] }],
   };
-  const { pos } = await layout(doc, { sites: [], nodes: { "device:r": { order: 0, layer: 0 }, "cloud:c": { order: 0, layer: 0 } } });
-  expect(pos.get("cloud:c")!.y).toBeLessThan(pos.get("site:a")!.y);
+  const { pos } = await layout(doc, { areas: [], nodes: { "device:r": { order: 0, layer: 0 }, "cloud:c": { order: 0, layer: 0 } } });
+  expect(pos.get("cloud:c")!.y).toBeLessThan(pos.get("area:a")!.y);
 });
 
 describe("fewer crossings", () => {
@@ -137,9 +137,9 @@ describe("fewer crossings", () => {
 
   it("puts the device nearer the cloud above, even when written second", async () => {
     const doc = {
-      sites: [{ id: "a" }],
+      areas: [{ id: "a" }],
       clouds: [{ id: "c" }],
-      devices: [{ id: "core", site: "a" }, { id: "rt", site: "a" }],
+      devices: [{ id: "core", area: "a" }, { id: "rt", area: "a" }],
       links: [
         { type: "cable", endpoints: [ep("core", "e0"), ep("rt", "lan")] },
         { type: "carrier", endpoints: [ep("rt", "wan"), { cloud: "c" }] },
@@ -151,8 +151,8 @@ describe("fewer crossings", () => {
 
   // a and b each link to the device below the other one, as written.
   const crossed = {
-    sites: [{ id: "s" }],
-    devices: ["a", "b", "x", "y"].map((id) => ({ id, site: "s" })),
+    areas: [{ id: "s" }],
+    devices: ["a", "b", "x", "y"].map((id) => ({ id, area: "s" })),
     links: [
       { type: "cable", endpoints: [ep("a", "e0"), ep("y", "e0")] },
       { type: "cable", endpoints: [ep("b", "e0"), ep("x", "e0")] },
@@ -167,7 +167,7 @@ describe("fewer crossings", () => {
 
   it("keeps the dragged order of a frame with order hints", async () => {
     const hints = {
-      sites: [],
+      areas: [],
       nodes: {
         "device:a": { order: 0, layer: 0 },
         "device:b": { order: 1, layer: 0 },
@@ -181,27 +181,88 @@ describe("fewer crossings", () => {
   });
 });
 
-it("keeps the order of site frames and clouds when links would rather swap them", async () => {
+it("keeps the order of area frames and clouds when links would rather swap them", async () => {
   const ep = (device: string, i: string) => ({ device, interface: i });
   const doc = {
-    sites: [{ id: "a" }, { id: "b" }],
+    areas: [{ id: "a" }, { id: "b" }],
     clouds: [{ id: "c1" }, { id: "c2" }],
-    devices: [{ id: "r", site: "a" }, { id: "s", site: "b" }],
+    devices: [{ id: "r", area: "a" }, { id: "s", area: "b" }],
     links: [
       { type: "carrier", endpoints: [ep("r", "wan"), { cloud: "c2" }] },
       { type: "carrier", endpoints: [ep("s", "wan"), { cloud: "c1" }] },
     ],
   };
   const { pos } = await layout(doc);
-  expect(pos.get("site:a")!.x).toBeLessThan(pos.get("site:b")!.x);
+  expect(pos.get("area:a")!.x).toBeLessThan(pos.get("area:b")!.x);
   expect(pos.get("cloud:c1")!.x).toBeLessThan(pos.get("cloud:c2")!.x);
-  const hinted = await layout(doc, { sites: ["b", "a"], nodes: { "cloud:c2": { order: 0 }, "cloud:c1": { order: 1 } } });
-  expect(hinted.pos.get("site:b")!.x).toBeLessThan(hinted.pos.get("site:a")!.x);
+  const hinted = await layout(doc, { areas: ["b", "a"], nodes: { "cloud:c2": { order: 0 }, "cloud:c1": { order: 1 } } });
+  expect(hinted.pos.get("area:b")!.x).toBeLessThan(hinted.pos.get("area:a")!.x);
   expect(hinted.pos.get("cloud:c2")!.x).toBeLessThan(hinted.pos.get("cloud:c1")!.x);
 });
 
 it("keeps devices without links in the order they are written", async () => {
-  const { pos } = await layout({ sites: [{ id: "a" }], devices: [1, 2, 3, 4, 5].map((i) => ({ id: `r${i}`, site: "a" })) });
+  const { pos } = await layout({ areas: [{ id: "a" }], devices: [1, 2, 3, 4, 5].map((i) => ({ id: `r${i}`, area: "a" })) });
   const xs = [1, 2, 3, 4, 5].map((i) => pos.get(`device:r${i}`)!.x);
   expect(xs).toEqual([...xs].sort((a, b) => a - b));
+});
+
+describe("nested areas", () => {
+  const doc = {
+    areas: [{ id: "hq" }, { id: "f1", parent: "hq" }, { id: "f3", parent: "hq" }, { id: "br" }],
+    devices: [
+      { id: "rt", area: "hq" },
+      { id: "core", area: "f1" },
+      { id: "floor", area: "f3" },
+      { id: "br-rt", area: "br" },
+    ],
+    links: [
+      { type: "cable", endpoints: [{ device: "rt", interface: "e0" }, { device: "core", interface: "e0" }] },
+      { type: "cable", endpoints: [{ device: "core", interface: "e1" }, { device: "floor", interface: "e0" }] },
+    ],
+  };
+
+  const inside = (inner: { x: number; y: number; width: number; height: number }, outer: { width: number; height: number }) =>
+    inner.x >= 0 && inner.y >= 0 && inner.x + inner.width <= outer.width && inner.y + inner.height <= outer.height;
+
+  it("puts child frames and their devices inside their parent", async () => {
+    const { graph, pos } = await layout(doc);
+    const elk = toElk(graph, emptyHints());
+    const hq = elk.children!.find((c) => c.id === "area:hq")!;
+    expect(hq.children!.map((c) => c.id)).toEqual(["device:rt", "area:f1", "area:f3"]);
+    expect(hq.children!.find((c) => c.id === "area:f1")!.children!.map((c) => c.id)).toEqual(["device:core"]);
+    // A link between two child frames is laid out in the parent, between the frames.
+    expect(hq.edges!.map((e) => [e.sources[0], e.targets[0]])).toEqual(
+      expect.arrayContaining([
+        ["device:rt", "area:f1"],
+        ["area:f1", "area:f3"],
+      ]),
+    );
+    expect(inside(pos.get("area:f1")!, pos.get("area:hq")!)).toBe(true);
+    expect(inside(pos.get("area:f3")!, pos.get("area:hq")!)).toBe(true);
+    expect(inside(pos.get("device:core")!, pos.get("area:f1")!)).toBe(true);
+    expect(pos.get("device:rt")!.y).toBeLessThan(pos.get("area:f1")!.y);
+  });
+
+  it("orders frames among those with the same parent by `areas`", async () => {
+    // Without links, the two floors are side by side.
+    const d = { ...doc, links: [] };
+    const plain = await layout(d);
+    expect(plain.pos.get("area:f1")!.x).toBeLessThan(plain.pos.get("area:f3")!.x);
+    const hinted = await layout(d, { areas: ["f3", "f1"], nodes: {} });
+    expect(hinted.pos.get("area:f3")!.x).toBeLessThan(hinted.pos.get("area:f1")!.x);
+  });
+
+  it("gives absolute boxes by adding up the frames", async () => {
+    const { graph, pos } = await layout(doc);
+    const core = absoluteBox(graph, pos, "device:core")!;
+    const x = pos.get("area:hq")!.x + pos.get("area:f1")!.x + pos.get("device:core")!.x;
+    expect(core.x).toBe(x);
+  });
+
+  it("lays out areas whose parents loop", async () => {
+    const d = { areas: [{ id: "a", parent: "b" }, { id: "b", parent: "a" }], devices: [{ id: "r", area: "a" }] };
+    const { graph, pos } = await layout(d);
+    for (const a of graph.areas) expect(pos.has(a.key)).toBe(true);
+    expect(pos.has("device:r")).toBe(true);
+  });
 });

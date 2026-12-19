@@ -6,34 +6,34 @@ export interface NodeHint {
 }
 
 export interface LayoutHints {
-  /** Order of the site frames, by site id. */
-  sites: string[];
+  /** Order of the area frames among those in the same frame (or at the top), by area id. */
+  areas: string[];
   /** Hints per element key. */
   nodes: Record<string, NodeHint>;
 }
 
 export function emptyHints(): LayoutHints {
-  return { sites: [], nodes: {} };
+  return { areas: [], nodes: {} };
 }
 
 /**
- * The hints after an element's id changes from `oldId` to `newId` (sites, devices, clouds): hints
+ * The hints after an element's id changes from `oldId` to `newId` (areas, devices, clouds): hints
  * are kept by id, so they move to the new id. `unique` tells whether the new id names only this
  * element; if not, its key becomes an index key and its hints are dropped, so they
  * are not inherited by whatever takes the old id later.
  */
 export function renameHints(
   hints: LayoutHints,
-  kind: "site" | "device" | "cloud",
+  kind: "area" | "device" | "cloud",
   oldId: string,
   newId: string,
   unique: boolean,
 ): LayoutHints {
   if (oldId === newId) return hints;
-  if (kind === "site") {
-    if (!hints.sites.includes(oldId)) return hints;
-    const sites = unique ? hints.sites.map((s) => (s === oldId ? newId : s)) : hints.sites.filter((s) => s !== oldId);
-    return { ...hints, sites };
+  if (kind === "area") {
+    if (!hints.areas.includes(oldId)) return hints;
+    const areas = unique ? hints.areas.map((s) => (s === oldId ? newId : s)) : hints.areas.filter((s) => s !== oldId);
+    return { ...hints, areas };
   }
   const oldKey = `${kind}:${oldId}`;
   const hint = hints.nodes[oldKey];

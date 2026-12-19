@@ -7,9 +7,9 @@ const ep = (device: string, i: string) => ({ device, interface: i });
 describe("distances", () => {
   it("counts hops from the clouds, whatever order the endpoints are written in", () => {
     const g = toGraph({
-      sites: [{ id: "a" }],
+      areas: [{ id: "a" }],
       clouds: [{ id: "c" }],
-      devices: [{ id: "sw", site: "a" }, { id: "rt", site: "a" }],
+      devices: [{ id: "sw", area: "a" }, { id: "rt", area: "a" }],
       links: [
         { type: "cable", endpoints: [ep("sw", "e0"), ep("rt", "lan")] },
         { type: "carrier", endpoints: [ep("rt", "wan"), { cloud: "c" }] },

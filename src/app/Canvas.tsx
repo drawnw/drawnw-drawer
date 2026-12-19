@@ -15,7 +15,7 @@ import type { Graph } from "@/diagram/graph";
 import { edgeTypes, nodeTypes } from "@/diagram/types";
 import type { FlowEdge, FlowNode } from "@/diagram/flow";
 import { openFiles } from "@/io/open";
-import { type DropResult, dropNode } from "@/layout/drag";
+import { type DropResult, dropNode, frameAt } from "@/layout/drag";
 import type { Positions } from "@/layout/elk";
 import { SegmentRegions } from "@/diagram/SegmentRegions";
 import { Legend } from "@/panels/Legend";
@@ -32,8 +32,8 @@ function nodeAt(event: MouseEvent | TouchEvent): string | null {
   const y = touch ? touch.clientY : (event as MouseEvent).clientY;
   for (const el of document.elementsFromPoint(x, y)) {
     const node = el.closest<HTMLElement>(".react-flow__node");
-    // Site frames are not line ends.
-    if (node && !node.classList.contains("react-flow__node-site")) return node.dataset.id ?? null;
+    // Area frames are not line ends.
+    if (node && !node.classList.contains("react-flow__node-area")) return node.dataset.id ?? null;
   }
   return null;
 }
@@ -44,8 +44,8 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
-/** Nodes that can be dragged: devices, clouds and site frames. */
-const DRAGGABLE = new Set(["device", "cloud", "site"]);
+/** Nodes that can be dragged: devices, clouds and area frames. */
+const DRAGGABLE = new Set(["device", "cloud", "area"]);
 
 export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; edges: FlowEdge[]; graph: Graph; positions: Positions }) {
   const { screenToFlowPosition, fitView, getInternalNode } = useReactFlow();
@@ -82,7 +82,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     [graph],
   );
 
-  // While dragging, the dragged node follows the pointer; the drop changes hints (and maybe the site).
+  // While dragging, the dragged node follows the pointer; the drop changes hints (and maybe the area).
   const [drag, setDrag] = useState<{ id: string; position: XYPosition } | null>(null);
   const [marker, setMarker] = useState<DropResult["marker"] | null>(null);
   // The nodes are rebuilt from the document on every change. React Flow forgets a node's measured
@@ -94,7 +94,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       nodes.map((n) => ({
         ...n,
         measured: measured.get(n.id),
-        draggable: editing && DRAGGABLE.has(n.type ?? "") && !(n.type === "site" && n.data.unassigned),
+        draggable: editing && DRAGGABLE.has(n.type ?? "") && !(n.type === "area" && n.data.unassigned),
         ...(drag?.id === n.id ? { position: drag.position } : {}),
       })) as FlowNode[],
     [nodes, drag, editing, measured],
@@ -103,8 +103,8 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     const abs = getInternalNode(n.id)?.internals.positionAbsolute;
     if (!abs) return null;
     const point = { x: abs.x + (n.width ?? 0) / 2, y: abs.y + (n.height ?? 0) / 2 };
-    // Site frames are compared by their left edge, not their centre (they can be wide).
-    const at = n.type === "site" ? { x: abs.x, y: point.y } : point;
+    // Area frames are compared by their left edge, not their centre (they can be wide).
+    const at = n.type === "area" ? { x: abs.x, y: point.y } : point;
     const { document, layout } = useDocumentStore.getState();
     return dropNode(document, graph, positions, layout, n.id, at);
   };
@@ -128,13 +128,9 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     }
     const part = readPart(e.dataTransfer);
     if (!part || !editing) return;
-    // A device dropped inside a site frame belongs to that site.
-    const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    const frame = nodes.find(
-      (n) => n.type === "site" && !n.data.unassigned && at.x >= n.position.x && at.x <= n.position.x + (n.width ?? 0) && at.y >= n.position.y && at.y <= n.position.y + (n.height ?? 0),
-    );
-    const site = frame ? graph.sites.find((s) => s.key === frame.id)?.id : undefined;
-    placePart(part, site);
+    // A device or an area dropped inside an area frame (the innermost one) is in that area.
+    const frame = frameAt(graph, positions, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+    placePart(part, frame !== null ? graph.areas.find((a) => a.key === frame)?.id : undefined);
   };
 
   return (

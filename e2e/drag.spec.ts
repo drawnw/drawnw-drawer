@@ -24,11 +24,11 @@ async function dragNode(page: Page, key: string, to: { x: number; y: number }) {
   await page.mouse.up();
 }
 
-async function setup(page: Page, sites: number) {
+async function setup(page: Page, areas: number) {
   await page.goto("/");
-  for (let i = 0; i < sites; i++) await page.getByTestId("part-site").click();
+  for (let i = 0; i < areas; i++) await page.getByTestId("part-area").click();
   const drop = (part: string) =>
-    page.getByTestId(`part-${part}`).dragTo(node(page, "site:site-1"), { targetPosition: { x: 12, y: 48 } });
+    page.getByTestId(`part-${part}`).dragTo(node(page, "area:area-1"), { targetPosition: { x: 12, y: 48 } });
   await drop("router");
   await drop("router");
   await expect(node(page, "device:router-2")).toBeVisible();
@@ -52,11 +52,11 @@ test("dragging a device below the others puts it on a new layer", async ({ page 
   await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan(r1.y + r1.height);
 });
 
-test("dragging a device into another site changes its site", async ({ page }) => {
+test("dragging a device into another area changes its area", async ({ page }) => {
   await setup(page, 2);
-  const target = await settledBox(page, "site:site-2");
+  const target = await settledBox(page, "area:area-2");
   await dragNode(page, "device:router-1", { x: target.x + target.width / 2, y: target.y + target.height / 2 });
-  await expect.poll(() => yaml(page)).toContain("  - id: router-1\n    site: site-2\n");
+  await expect.poll(() => yaml(page)).toContain("  - id: router-1\n    area: area-2\n");
 });
 
 test("renaming a dragged device keeps its place, and undo restores both", async ({ page }) => {

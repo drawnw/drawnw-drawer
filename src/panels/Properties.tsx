@@ -1,7 +1,7 @@
 // The properties panel: edits the selected element, or the network when nothing is.
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
-import type { Graph } from "@/diagram/graph";
+import { type Graph, isPlaceholder } from "@/diagram/graph";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DocOp } from "@/model/docop";
@@ -33,9 +33,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function IdField({ collection, index, value }: { collection: "sites" | "devices" | "clouds"; index: number; value: unknown }) {
+function IdField({ collection, index, value }: { collection: "areas" | "devices" | "clouds"; index: number; value: unknown }) {
   const select = useUiStore((s) => s.select);
-  const kind = ({ sites: "site", devices: "device", clouds: "cloud" } as const)[collection];
+  const kind = ({ areas: "area", devices: "device", clouds: "cloud" } as const)[collection];
   return (
     <TextField
       label="ID"
@@ -68,20 +68,31 @@ function NetworkProps({ value }: { value: unknown }) {
     apply(isObject(value) && isObject(value.network) ? setField(doc(), ["network", field], v) : [{ op: "set", pointer: "/network", value: { [field]: v } }]);
   return (
     <Section title="ネットワーク">
+      <TextField label="ID" value={n.id} onCommit={(v) => v !== "" && ensure("id")(v)} testId="prop-network-id" />
       <TextField label="名前 (name)" value={n.name} onCommit={ensure("name")} testId="prop-network-name" />
       <TextField label="補足 (description)" value={n.description} onCommit={ensure("description")} />
     </Section>
   );
 }
 
-function SiteProps({ index, site }: { index: number; site: Record<string, unknown> }) {
-  const p = (f: string): Path => ["sites", index, f];
+/** Ids of the areas, for choosing one (`except` leaves out an area's own id). */
+function areaOptions(value: unknown, except?: unknown) {
+  return items(value, "areas").flatMap((a) => {
+    const id = isObject(a) ? str(a.id) : undefined;
+    return id !== undefined && id !== except ? [{ value: id, label: id }] : [];
+  });
+}
+
+function AreaProps({ index, area, value }: { index: number; area: Record<string, unknown>; value: unknown }) {
+  const p = (f: string): Path => ["areas", index, f];
   return (
-    <Section title="拠点">
-      <IdField collection="sites" index={index} value={site.id} />
-      <TextField label="名前 (name)" value={site.name} onCommit={set(p("name"))} testId="prop-name" />
-      <TextField label="所在地 (location)" value={site.location} onCommit={set(p("location"))} />
-      <TextField label="補足 (description)" value={site.description} onCommit={set(p("description"))} />
+    <Section title="エリア">
+      <IdField collection="areas" index={index} value={area.id} />
+      <TextField label="名前 (name)" value={area.name} onCommit={set(p("name"))} testId="prop-name" />
+      {/* Which frame the area is drawn in (frames are not dragged into each other). */}
+      <SelectField label="親エリア (parent)" value={area.parent} options={areaOptions(value, area.id)} onChange={set(p("parent"))} testId="prop-parent" />
+      <TextField label="所在地 (location)" value={area.location} onCommit={set(p("location"))} />
+      <TextField label="補足 (description)" value={area.description} onCommit={set(p("description"))} />
     </Section>
   );
 }
@@ -94,10 +105,10 @@ function InterfaceProps({ device, index, iface }: { device: number; index: numbe
       <div className="flex items-end gap-1">
         <div className="flex-1">
           <TextField
-            label="名前 (name)"
-            value={iface.name}
+            label="ID"
+            value={iface.id}
             onCommit={(v) => v !== "" && apply(renameInterface(doc(), device, index, v))}
-            testId={`prop-if-name-${index}`}
+            testId={`prop-if-id-${index}`}
           />
         </div>
         {!readOnly && (
@@ -111,6 +122,7 @@ function InterfaceProps({ device, index, iface }: { device: number; index: numbe
           </Button>
         )}
       </div>
+      <TextField label="名前 (name)" value={iface.name} onCommit={set(p("name"))} testId={`prop-if-name-${index}`} />
       <TextField label="IPv4" value={iface.ipv4} onCommit={set(p("ipv4"))} />
       <TextField label="IPv6" value={iface.ipv6} onCommit={set(p("ipv6"))} />
       <TextField label="LAG" value={iface.lag} onCommit={set(p("lag"))} />
@@ -144,17 +156,17 @@ function InterfaceSegments({ device, index, iface }: { device: number; index: nu
 }
 
 function AddInterface({ deviceId }: { deviceId: string | undefined }) {
-  const [name, setName] = useState("");
+  const [id, setId] = useState("");
   const readOnly = useUiStore((s) => s.mode === "view");
   if (readOnly || deviceId === undefined) return null;
   const add = () => {
-    if (name.trim() === "") return;
-    apply(declareInterfaces(doc(), [{ device: deviceId, interface: name.trim() }]));
-    setName("");
+    if (id.trim() === "") return;
+    apply(declareInterfaces(doc(), [{ device: deviceId, interface: id.trim() }]));
+    setId("");
   };
   return (
     <div className="flex gap-1">
-      <Input className="h-8" placeholder="IF 名" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+      <Input className="h-8" placeholder="IF の ID" value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
       <Button variant="outline" size="sm" onClick={add}>
         追加
       </Button>
@@ -164,10 +176,10 @@ function AddInterface({ deviceId }: { deviceId: string | undefined }) {
 
 function DeviceProps({ index, device, value }: { index: number; device: Record<string, unknown>; value: unknown }) {
   const p = (f: string): Path => ["devices", index, f];
-  const siteIds = items(value, "sites").flatMap((s) => (isObject(s) && str(s.id) ? [str(s.id)!] : []));
   return (
     <Section title="機器">
       <IdField collection="devices" index={index} value={device.id} />
+      <TextField label="名前 (name)" value={device.name} onCommit={set(p("name"))} testId="prop-name" />
       <SelectField
         label="役割 (role)"
         value={device.role}
@@ -175,13 +187,13 @@ function DeviceProps({ index, device, value }: { index: number; device: Record<s
         onChange={set(p("role"))}
         testId="prop-role"
       />
-      <SelectField label="拠点 (site)" value={device.site} options={siteIds.map((s) => ({ value: s, label: s }))} onChange={set(p("site"))} testId="prop-site" />
+      <SelectField label="エリア (area)" value={device.area} options={areaOptions(value)} onChange={set(p("area"))} testId="prop-area" />
       <TextField label="機種 (platform)" value={device.platform} onCommit={set(p("platform"))} />
       <TextField label="冗長グループ (redundancy_group)" value={device.redundancy_group} onCommit={set(p("redundancy_group"))} />
       <TextField label="補足 (description)" value={device.description} onCommit={set(p("description"))} />
       <h3 className="pt-2 text-xs font-semibold text-muted-foreground">インターフェース</h3>
       {arr(device.interfaces).map((f, i) =>
-        isObject(f) ? <InterfaceProps key={`${i}:${asText(f.name)}`} device={index} index={i} iface={f} /> : null,
+        isObject(f) ? <InterfaceProps key={`${i}:${asText(f.id)}`} device={index} index={i} iface={f} /> : null,
       )}
       <AddInterface deviceId={str(device.id)} />
     </Section>
@@ -208,6 +220,7 @@ function CloudProps({ index, cloud }: { index: number; cloud: Record<string, unk
 function endpointText(ep: unknown): string {
   if (!isObject(ep)) return asText(ep);
   if (ep.unknown === true) return "?（接続先不明）";
+  if (ep.none === true) return "×（接続先なし）";
   if (ep.cloud !== undefined) return `☁ ${asText(ep.cloud)}`;
   return `${asText(ep.device)} : ${asText(ep.interface)}`;
 }
@@ -279,10 +292,15 @@ export function Properties({ graph }: { graph: Graph }) {
     const node = graph.nodes.find((n) => n.key === selected);
     const at = resolveKey(value, selected);
     const item = at ? items(value, at.collection)[at.index] : undefined;
-    if (node?.kind === "unknown") {
+    if (isPlaceholder(node)) {
+      const [title, mark] = node.kind === "unknown" ? [T.unknownEndpoint, "?"] : [T.noneEndpoint, "×"];
       body = (
-        <Section title="接続先不明 (?)">
-          <p className="text-sm text-muted-foreground">{node.link < 0 ? "つながっていない ? は保存されません。機器から線をつなぐと、その端が接続先不明になります。" : "接続先不明の端です。? から機器へ線を引き直すと、その機器の IF に置き換わります。削除すると線ごと消えます。"}</p>
+        <Section title={`${title} (${mark})`}>
+          <p className="text-sm text-muted-foreground">
+            {node.link < 0
+              ? `つながっていない ${mark} は保存されません。機器から線をつなぐと、その端が${title}になります。`
+              : `${title}の端です。${mark} から機器へ線を引き直すと、その機器の IF に置き換わります。削除すると線ごと消えます。`}
+          </p>
         </Section>
       );
       deletable = true;
@@ -296,7 +314,7 @@ export function Properties({ graph }: { graph: Graph }) {
     } else if (at && isObject(item)) {
       deletable = true;
       body =
-        at.collection === "sites" ? <SiteProps index={at.index} site={item} /> :
+        at.collection === "areas" ? <AreaProps index={at.index} area={item} value={value} /> :
         at.collection === "devices" ? <DeviceProps index={at.index} device={item} value={value} /> :
         at.collection === "clouds" ? <CloudProps index={at.index} cloud={item} /> :
         <LinkProps index={at.index} link={item} />;

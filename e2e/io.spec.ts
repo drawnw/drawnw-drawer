@@ -24,7 +24,7 @@ test("writes the opened file as it is while unchanged, with the layout file", as
   await expect.poll(() => downloads.length).toBe(2);
   expect(downloads.map((d) => d.name).sort()).toEqual(["reference_example.drawnw-layout.json", "reference_example.yaml"]);
   expect(downloads.find((d) => d.name.endsWith(".yaml"))!.text).toBe(readFileSync(REFERENCE, "utf8"));
-  expect(JSON.parse(downloads.find((d) => d.name.endsWith(".json"))!.text)).toMatchObject({ drawnwLayout: "0.1" });
+  expect(JSON.parse(downloads.find((d) => d.name.endsWith(".json"))!.text)).toMatchObject({ drawnwLayout: "0.2" });
 });
 
 test("asks before writing a changed file whose comments would be lost", async ({ page }) => {
@@ -50,12 +50,12 @@ test("asks before writing a changed file whose comments would be lost", async ({
 
 test("undo and redo with the keyboard", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("part-site").click();
-  await expect(node(page, "site:site-1")).toBeVisible();
+  await page.getByTestId("part-area").click();
+  await expect(node(page, "area:area-1")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(node(page, "site:site-1")).toHaveCount(0);
+  await expect(node(page, "area:area-1")).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect(node(page, "site:site-1")).toBeVisible();
+  await expect(node(page, "area:area-1")).toBeVisible();
 });
 
 test("view mode hides editing", async ({ page }) => {
@@ -63,7 +63,7 @@ test("view mode hides editing", async ({ page }) => {
   await page.getByTestId("open-input").setInputFiles(REFERENCE);
   await expect(node(page, "device:hq-rt01")).toBeVisible();
   await page.getByTestId("mode-view").click();
-  await expect(page.getByTestId("part-site")).toHaveCount(0);
+  await expect(page.getByTestId("part-area")).toHaveCount(0);
   await expect(page.getByTestId("linktype-cable")).toHaveCount(0);
   await expect(page.locator(".grip")).toHaveCount(0);
   await node(page, "device:hq-rt01").click();
@@ -74,7 +74,7 @@ test("view mode hides editing", async ({ page }) => {
 
 test("the YAML tab shows the text with check results underlined", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "invalid/R-1_unknown_site.yaml"));
+  await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "invalid/R-1_unknown_area.yaml"));
   await expect(page.getByTestId("status")).toContainText("エラー 1 件");
   await page.getByTestId("view-yaml").click();
   await expect(page.getByTestId("yaml-view").locator(".view-lines")).toContainText("drawnw:");

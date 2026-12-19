@@ -8,7 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDiagram } from "@/diagram/useDiagram";
 import { currentYaml } from "@/io/export";
 import { openFiles } from "@/io/open";
-import { isObject } from "@/model/draft";
+import { isObject, labelOf } from "@/model/draft";
 import { ExportButton } from "@/panels/ExportButton";
 import { LinkTypePicker } from "@/panels/LinkTypePicker";
 import { Parts } from "@/panels/Parts";
@@ -25,9 +25,9 @@ import { useShortcuts } from "./useShortcuts";
 // Monaco is loaded the first time the YAML tab is opened.
 const YamlView = lazy(() => import("@/panels/yaml/YamlView"));
 
+/** The network's name, else its id. */
 function networkName(doc: unknown): string {
-  const n = isObject(doc) && isObject(doc.network) ? doc.network.name : undefined;
-  return typeof n === "string" && n !== "" ? n : T.appName;
+  return (isObject(doc) ? labelOf(doc.network) : undefined) ?? T.appName;
 }
 
 function UndoRedo() {

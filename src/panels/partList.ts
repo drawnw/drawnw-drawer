@@ -6,10 +6,11 @@ import { DEVICE_ROLES } from "@/model/ops";
 export const PART_MIME = "application/x-drawnw-part";
 
 export const PARTS: { part: Part; label: string }[] = [
-  { part: { kind: "site" }, label: "拠点" },
+  { part: { kind: "area" }, label: "エリア" },
   ...DEVICE_ROLES.map((role): { part: Part; label: string } => ({ part: { kind: "device", role }, label: ROLE_LABEL[role] ?? role })),
   { part: { kind: "cloud" }, label: "クラウド" },
   { part: { kind: "unknown" }, label: "接続先不明 (?)" },
+  { part: { kind: "none" }, label: "接続先なし (×)" },
 ];
 
 export function readPart(data: DataTransfer): Part | null {

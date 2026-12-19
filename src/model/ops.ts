@@ -26,7 +26,8 @@ export type LinkType = "cable" | "wireless" | "carrier";
 export type EndpointInput =
   | { device: string; interface: string }
   | { cloud: string }
-  | { unknown: true };
+  | { unknown: true }
+  | { none: true };
 
 export interface Added {
   ops: DocOp[];
@@ -41,21 +42,25 @@ function append(doc: unknown, key: string, value: unknown): DocOp {
     : { op: "set", pointer: pointer(key), value: [value] };
 }
 
-export function addSite(doc: unknown): Added {
-  const id = nextId(doc, "site");
-  return { id, ops: [append(doc, "sites", { id, name: id })] };
+/** A new area; inside `parent` when it is dropped on another area's frame. */
+export function addArea(doc: unknown, parent?: string): Added {
+  const id = nextId(doc, "area");
+  const area: Record<string, unknown> = { id };
+  if (parent !== undefined) area.parent = parent;
+  return { id, ops: [append(doc, "areas", area)] };
 }
 
-export function addDevice(doc: unknown, role: DeviceRole, site?: string): Added {
+export function addDevice(doc: unknown, role: DeviceRole, area?: string): Added {
   const id = nextId(doc, role === "other" ? "device" : role);
-  const device: Record<string, unknown> = { id, role };
-  if (site !== undefined) device.site = site;
+  const device: Record<string, unknown> = { id };
+  if (area !== undefined) device.area = area;
+  device.role = role;
   return { id, ops: [append(doc, "devices", device)] };
 }
 
 export function addCloud(doc: unknown): Added {
   const id = nextId(doc, "cloud");
-  return { id, ops: [append(doc, "clouds", { id, name: id })] };
+  return { id, ops: [append(doc, "clouds", { id })] };
 }
 
 export function addCircuit(doc: unknown): Added {
@@ -63,9 +68,9 @@ export function addCircuit(doc: unknown): Added {
   return { id, ops: [append(doc, "circuits", { id })] };
 }
 
-export function addSegment(doc: unknown, sites: string[]): Added {
+export function addSegment(doc: unknown, areas: string[]): Added {
   const id = nextId(doc, "segment");
-  return { id, ops: [append(doc, "segments", { id, sites })] };
+  return { id, ops: [append(doc, "segments", { id, areas })] };
 }
 
 /**
@@ -80,19 +85,19 @@ export function declareInterfaces(doc: unknown, eps: readonly EndpointInput[]): 
     const i = indexOfId(doc, "devices", ep.device);
     if (i < 0) continue;
     const declared = arr((items(doc, "devices")[i] as Record<string, unknown>).interfaces).some(
-      (it) => isObject(it) && it.name === ep.interface,
+      (it) => isObject(it) && it.id === ep.interface,
     );
-    const names = pending.get(i) ?? [];
-    if (!declared && !names.includes(ep.interface)) names.push(ep.interface);
-    pending.set(i, names);
+    const ids = pending.get(i) ?? [];
+    if (!declared && !ids.includes(ep.interface)) ids.push(ep.interface);
+    pending.set(i, ids);
   }
-  for (const [i, names] of pending) {
-    if (names.length === 0) continue;
+  for (const [i, ids] of pending) {
+    if (ids.length === 0) continue;
     const device = items(doc, "devices")[i] as Record<string, unknown>;
     if (Array.isArray(device.interfaces)) {
-      for (const name of names) ops.push({ op: "insert", pointer: pointer("devices", i, "interfaces", "-"), value: { name } });
+      for (const id of ids) ops.push({ op: "insert", pointer: pointer("devices", i, "interfaces", "-"), value: { id } });
     } else {
-      ops.push({ op: "set", pointer: pointer("devices", i, "interfaces"), value: names.map((name) => ({ name })) });
+      ops.push({ op: "set", pointer: pointer("devices", i, "interfaces"), value: ids.map((id) => ({ id })) });
     }
   }
   return ops;
@@ -103,7 +108,7 @@ export function connect(doc: unknown, a: EndpointInput, b: EndpointInput, type: 
   return [...declareInterfaces(doc, [a, b]), append(doc, "links", { type, endpoints: [a, b] })];
 }
 
-/** Replaces one end of a link, e.g. a "?" that turned out to be a device. */
+/** Replaces one end of a link, e.g. a "?" or "×" that turned out to be a device. */
 export function reconnect(doc: unknown, link: number, end: 0 | 1, ep: EndpointInput): DocOp[] {
   return [...declareInterfaces(doc, [ep]), { op: "set", pointer: pointer("links", link, "endpoints", end), value: ep }];
 }
@@ -125,7 +130,7 @@ function linksTouching(doc: unknown, kind: "device" | "cloud", id: string): numb
 
 /**
  * Removes an item. Removing a device or a cloud also removes the links attached to it (their lines
- * would have nothing to attach to). Other references (a site of a device, a circuit of a link) are
+ * would have nothing to attach to). Other references (an area of a device, a circuit of a link) are
  * left as they are; the checker reports them.
  */
 export function removeItem(doc: unknown, collection: Collection, index: number): DocOp[] {
@@ -150,7 +155,7 @@ export function removeLink(_doc: unknown, index: number): DocOp[] {
  *
  * | collection | references |
  * |---|---|
- * | sites    | devices[].site, segments[].sites[] |
+ * | areas    | devices[].area, areas[].parent, segments[].areas[] |
  * | devices  | links[].endpoints[].device |
  * | clouds   | links[].endpoints[].cloud |
  * | circuits | links[].circuit |
@@ -167,12 +172,15 @@ export function renameId(doc: unknown, collection: Collection, index: number, ne
 
   const set = (...path: (string | number)[]) => ops.push({ op: "set", pointer: pointer(...path), value: newId });
   switch (collection) {
-    case "sites":
+    case "areas":
       items(doc, "devices").forEach((d, i) => {
-        if (isObject(d) && d.site === oldId) set("devices", i, "site");
+        if (isObject(d) && d.area === oldId) set("devices", i, "area");
+      });
+      items(doc, "areas").forEach((a, i) => {
+        if (isObject(a) && a.parent === oldId) set("areas", i, "parent");
       });
       items(doc, "segments").forEach((s, i) => {
-        if (isObject(s)) arr(s.sites).forEach((x, j) => x === oldId && set("segments", i, "sites", j));
+        if (isObject(s)) arr(s.areas).forEach((x, j) => x === oldId && set("segments", i, "areas", j));
       });
       break;
     case "devices":
@@ -216,22 +224,22 @@ export function setField(doc: unknown, path: (string | number)[], value: unknown
 }
 
 /**
- * Renames an interface and the link endpoints that use it on that device. The endpoints are
+ * Changes an interface's id and the link endpoints that use it on that device. The endpoints are
  * only rewritten when the device id is unique (otherwise they cannot be told apart).
  */
-export function renameInterface(doc: unknown, device: number, iface: number, newName: string): DocOp[] {
+export function renameInterface(doc: unknown, device: number, iface: number, newId: string): DocOp[] {
   const d = items(doc, "devices")[device];
   const f = isObject(d) ? arr(d.interfaces)[iface] : undefined;
-  const ops: DocOp[] = [{ op: "set", pointer: pointer("devices", device, "interfaces", iface, "name"), value: newName }];
-  const oldName = isObject(f) ? f.name : undefined;
+  const ops: DocOp[] = [{ op: "set", pointer: pointer("devices", device, "interfaces", iface, "id"), value: newId }];
+  const oldId = isObject(f) ? f.id : undefined;
   const id = isObject(d) ? d.id : undefined;
-  if (typeof oldName !== "string" || oldName === newName || typeof id !== "string") return ops;
+  if (typeof oldId !== "string" || oldId === newId || typeof id !== "string") return ops;
   if (items(doc, "devices").filter((x) => isObject(x) && x.id === id).length !== 1) return ops;
   items(doc, "links").forEach((l, i) => {
     if (!isObject(l)) return;
     arr(l.endpoints).forEach((ep, j) => {
-      if (isObject(ep) && ep.device === id && ep.interface === oldName) {
-        ops.push({ op: "set", pointer: pointer("links", i, "endpoints", j, "interface"), value: newName });
+      if (isObject(ep) && ep.device === id && ep.interface === oldId) {
+        ops.push({ op: "set", pointer: pointer("links", i, "endpoints", j, "interface"), value: newId });
       }
     });
   });

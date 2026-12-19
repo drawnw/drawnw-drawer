@@ -48,9 +48,9 @@ describe("toYaml layout", () => {
     const text = roundTrip(src)!;
     expect(text).toMatchSnapshot();
     expect(text.split("\n").filter((l) => /^[a-z]/.test(l))).toEqual([
-      'drawnw: "0.1"',
+      'drawnw: "0.2"',
       "network:",
-      "sites:",
+      "areas:",
       "devices:",
       "clouds:",
       "circuits:",
@@ -60,8 +60,8 @@ describe("toYaml layout", () => {
   });
 
   it("puts unknown keys after the known ones", () => {
-    expect(toYaml({ zz: 1, drawnw: "0.1", aa: 2, network: { x: 1, name: "n" } })).toBe(
-      'drawnw: "0.1"\nnetwork:\n  name: n\n  x: 1\nzz: 1\naa: 2\n',
+    expect(toYaml({ zz: 1, drawnw: "0.2", aa: 2, network: { x: 1, name: "n", id: "i" } })).toBe(
+      'drawnw: "0.2"\nnetwork:\n  id: i\n  name: n\n  x: 1\nzz: 1\naa: 2\n',
     );
   });
 });

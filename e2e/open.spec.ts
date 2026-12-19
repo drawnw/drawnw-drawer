@@ -4,15 +4,22 @@ import { join } from "node:path";
 const CORE = process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../drawnw-core");
 const FIXTURES = join(CORE, "crates/drawnw-check/tests/fixtures");
 
-test("opens a drawnw file and draws its sites and devices", async ({ page }) => {
+test("opens a drawnw file and draws its areas and devices", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "valid/reference_example.yaml"));
 
   await expect(page.getByTestId("network-name")).toHaveText("サンプル社ネットワーク");
-  for (const text of ["本社", "大阪支社", "hq-rt01", "hq-core01", "br-rt01", "インターネット"]) {
+  for (const text of ["本社", "本社 1F", "本社 3F", "大阪支社", "hq-rt01", "hq-core01", "br-rt01", "インターネット"]) {
     await expect(page.locator(".react-flow__node").getByText(text, { exact: true })).toBeVisible();
   }
-  await expect(page.locator(".react-flow__edge")).toHaveCount(6);
+  // Floors are drawn inside the building.
+  const hq = (await page.locator('.react-flow__node[data-id="area:hq"]').boundingBox())!;
+  for (const floor of ["area:hq-1f", "area:hq-3f"]) {
+    const b = (await page.locator(`.react-flow__node[data-id="${floor}"]`).boundingBox())!;
+    expect(b.x >= hq.x && b.y >= hq.y && b.x + b.width <= hq.x + hq.width && b.y + b.height <= hq.y + hq.height, floor).toBe(true);
+  }
+  await expect(page.locator('.react-flow__node[data-id="none:hq-floor01/port23"]')).toHaveText("×");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(7);
   await expect(page.getByTestId("link-label").getByText("HQ-0001", { exact: true })).toBeVisible();
   // reference_example has no errors (warnings may appear).
   await expect(page.getByTestId("status")).toContainText("エラー 0 件");

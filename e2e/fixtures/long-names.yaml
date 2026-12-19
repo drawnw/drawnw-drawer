@@ -1,19 +1,20 @@
-drawnw: "0.1"
+drawnw: "0.2"
 network:
+  id: long-names
   name: 長い IF 名 (試験用)
-sites:
+areas:
   - { id: hq, name: 本社 }
 clouds:
   - { id: inet, name: インターネット }
 devices:
-  - { id: rt1, site: hq, role: router }
-  - { id: core1, site: hq, role: l3switch }
-  - { id: sw1, site: hq, role: l2switch }
-  - { id: sw2, site: hq, role: l2switch }
-  - { id: sw3, site: hq, role: l2switch }
-  - { id: sw4, site: hq, role: l2switch }
-  - { id: sw5, site: hq, role: l2switch }
-  - { id: sw6, site: hq, role: l2switch }
+  - { id: rt1, area: hq, role: router }
+  - { id: core1, area: hq, role: l3switch }
+  - { id: sw1, area: hq, role: l2switch }
+  - { id: sw2, area: hq, role: l2switch }
+  - { id: sw3, area: hq, role: l2switch }
+  - { id: sw4, area: hq, role: l2switch }
+  - { id: sw5, area: hq, role: l2switch }
+  - { id: sw6, area: hq, role: l2switch }
 links:
   - { type: cable, endpoints: [{ device: rt1, interface: GigabitEthernet0/0/0 }, { cloud: inet }] }
   - { type: cable, endpoints: [{ device: rt1, interface: GigabitEthernet0/0/1 }, { device: core1, interface: TenGigabitEthernet1/1/1 }] }

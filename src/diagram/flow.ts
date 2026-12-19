@@ -1,12 +1,12 @@
 // Graph + positions → React Flow nodes and edges.
 import type { Edge, Node } from "@xyflow/react";
-import type { Positions } from "@/layout/elk";
-import { type Graph, type GraphNode, UNASSIGNED } from "./graph";
+import { absoluteBox, type Positions } from "@/layout/elk";
+import { containerOf, type Graph, UNASSIGNED } from "./graph";
 import { emptyMarks, type Marks, type Severity } from "./marks";
 
 export type Side = "top" | "bottom" | "left" | "right";
 
-export interface SiteData extends Record<string, unknown> {
+export interface AreaData extends Record<string, unknown> {
   label: string;
   unassigned: boolean;
 }
@@ -22,16 +22,17 @@ export interface CloudData extends Record<string, unknown> {
 export interface EndData extends Record<string, unknown> {
   /** For missing ends: the id that refers to nothing. */
   ref?: string;
-  /** For a "?" not connected yet (not saved). */
+  /** For a "?" or "×" not connected yet (not saved). */
   loose?: boolean;
 }
 
-export type SiteNode = Node<SiteData, "site">;
+export type AreaNode = Node<AreaData, "area">;
 export type DeviceNode = Node<DeviceData, "device">;
 export type CloudNode = Node<CloudData, "cloud">;
 export type UnknownNode = Node<EndData, "unknown">;
+export type NoneNode = Node<EndData, "none">;
 export type MissingNode = Node<EndData, "missing">;
-export type FlowNode = SiteNode | DeviceNode | CloudNode | UnknownNode | MissingNode;
+export type FlowNode = AreaNode | DeviceNode | CloudNode | UnknownNode | NoneNode | MissingNode;
 
 export interface LinkData extends Record<string, unknown> {
   linkType?: string;
@@ -40,15 +41,11 @@ export interface LinkData extends Record<string, unknown> {
 }
 export type FlowEdge = Edge<LinkData>;
 
-/** Handle id of a port, or of the top / bottom handle of a node without ports. */
-export const portHandle = (name: string) => `p:${name}`;
+/** Handle id of a port (by interface id), or of a side handle of a node without ports. */
+export const portHandle = (iface: string) => `p:${iface}`;
 export const sideHandle = (side: Side) => `s:${side}`;
 /** Handle id of the grip lines are drawn from. */
 export const GRIP = "grip";
-
-function parentOf(n: GraphNode): string | undefined {
-  return n.kind === "cloud" ? undefined : n.parent;
-}
 
 export function toFlow(
   graph: Graph,
@@ -60,18 +57,11 @@ export function toFlow(
     const sev = marks.elements.get(key);
     return sev ? `diag-${sev}` : undefined;
   };
-  const siteKeys = new Set(graph.sites.map((s) => s.key));
-  const parent = new Map<string, string | undefined>();
-  for (const n of graph.nodes) {
-    const p = parentOf(n);
-    parent.set(n.key, p !== undefined && siteKeys.has(p) ? p : undefined);
-  }
   /** Absolute centre, to put each port on the side facing the other end. */
   const centre = (key: string) => {
-    const b = positions.get(key);
+    const b = absoluteBox(graph, positions, key);
     if (!b) return { x: 0, y: 0, height: 0 };
-    const p = parent.get(key) ? positions.get(parent.get(key)!) : undefined;
-    return { x: b.x + b.width / 2 + (p?.x ?? 0), y: b.y + b.height / 2 + (p?.y ?? 0), height: b.height };
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, height: b.height };
   };
   /** Left or right for an end beside this node (on the same row), top or bottom otherwise. */
   const sideTowards = (from: string, to: string): Side => {
@@ -113,20 +103,22 @@ export function toFlow(
   };
 
   const nodes: FlowNode[] = [];
-  for (const s of graph.sites) {
-    const b = positions.get(s.key);
+  // Parents come before their children (graph.areas is in that order), as React Flow needs.
+  for (const a of graph.areas) {
+    const b = positions.get(a.key);
     if (!b) continue;
     nodes.push({
-      id: s.key,
-      type: "site",
+      id: a.key,
+      type: "area",
       position: { x: b.x, y: b.y },
       width: b.width,
       height: b.height,
-      data: { label: s.label, unassigned: s.key === UNASSIGNED },
+      parentId: containerOf(graph, a.key),
+      data: { label: a.label, unassigned: a.key === UNASSIGNED },
       zIndex: -1,
-      selectable: s.key !== UNASSIGNED,
-      selected: s.key === selected,
-      className: diagClass(s.key),
+      selectable: a.key !== UNASSIGNED,
+      selected: a.key === selected,
+      className: diagClass(a.key),
     });
   }
   for (const n of graph.nodes) {
@@ -137,7 +129,7 @@ export function toFlow(
       position: { x: b.x, y: b.y },
       width: b.width,
       height: b.height,
-      parentId: parent.get(n.key),
+      parentId: containerOf(graph, n.key),
       selected: n.key === selected,
       className: diagClass(n.key),
     };
@@ -159,6 +151,9 @@ export function toFlow(
         break;
       case "unknown":
         nodes.push({ ...common, type: "unknown", data: { loose: n.link < 0 } });
+        break;
+      case "none":
+        nodes.push({ ...common, type: "none", data: { loose: n.link < 0 } });
         break;
       case "missing":
         nodes.push({ ...common, type: "missing", data: { ref: n.ref } });

@@ -21,13 +21,13 @@ export function nextId(doc: unknown, prefix: string): string {
   }
 }
 
-/** Interface names of a device: declared ones and those used by links. */
+/** Interface ids of a device: declared ones and those used by links. */
 export function usedInterfaces(doc: unknown, deviceId: string): Set<string> {
   const names = new Set<string>();
   for (const d of items(doc, "devices")) {
     if (!isObject(d) || d.id !== deviceId) continue;
     for (const f of arr(d.interfaces)) {
-      const n = isObject(f) ? str(f.name) : undefined;
+      const n = isObject(f) ? str(f.id) : undefined;
       if (n !== undefined) names.add(n);
     }
   }
@@ -40,8 +40,8 @@ export function usedInterfaces(doc: unknown, deviceId: string): Set<string> {
 }
 
 /**
- * A provisional interface name for a new line: if-<n> with the smallest n not used on
- * the device, nor in `taken` (names given to other ends of the same line).
+ * A provisional interface id for a new line: if-<n> with the smallest n not used on
+ * the device, nor in `taken` (ids given to other ends of the same line).
  */
 export function nextInterface(doc: unknown, deviceId: string, taken: readonly string[] = []): string {
   const used = usedInterfaces(doc, deviceId);

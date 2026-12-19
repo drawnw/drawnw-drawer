@@ -1,20 +1,12 @@
 // The segment region layer: only segments checked in the legend are drawn.
 import { ViewportPortal } from "@xyflow/react";
 import { useMemo } from "react";
-import type { Box, Positions } from "@/layout/elk";
+import { absoluteBox, type Positions } from "@/layout/elk";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
 import type { Graph } from "./graph";
 import { regionAround } from "./hull";
 import { segmentColor, segmentIds, segmentMembers } from "./segments";
-
-function absoluteBox(graph: Graph, positions: Positions, key: string): Box | undefined {
-  const b = positions.get(key);
-  const node = graph.nodes.find((n) => n.key === key);
-  const parent = node && node.kind !== "cloud" ? node.parent : undefined;
-  const f = parent !== undefined ? positions.get(parent) : undefined;
-  return b && f ? { ...b, x: b.x + f.x, y: b.y + f.y } : b;
-}
 
 export function SegmentRegions({ graph, positions }: { graph: Graph; positions: Positions }) {
   const doc = useDocumentStore((s) => s.document);

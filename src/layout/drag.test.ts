@@ -7,20 +7,20 @@ import { emptyHints } from "./hints";
 
 const box = (x: number, y: number, w = 96, h = 72): Box => ({ x, y, width: w, height: h });
 
-// Site a at (0,0) with r, s on the first row and t below; site b to the right with u.
+// Area a at (0,0) with r, s on the first row and t below; area b to the right with u.
 const doc = {
-  sites: [{ id: "a" }, { id: "b" }],
+  areas: [{ id: "a" }, { id: "b" }],
   devices: [
-    { id: "r", site: "a" },
-    { id: "s", site: "a" },
-    { id: "t", site: "a" },
-    { id: "u", site: "b" },
+    { id: "r", area: "a" },
+    { id: "s", area: "a" },
+    { id: "t", area: "a" },
+    { id: "u", area: "b" },
   ],
   clouds: [{ id: "c1" }, { id: "c2" }],
 };
 const positions = new Map([
-  ["site:a", box(0, 200, 400, 300)],
-  ["site:b", box(500, 200, 200, 200)],
+  ["area:a", box(0, 200, 400, 300)],
+  ["area:b", box(500, 200, 200, 200)],
   ["device:r", box(20, 60)],
   ["device:s", box(160, 60)],
   ["device:t", box(20, 180)],
@@ -56,24 +56,24 @@ describe("dropNode", () => {
     });
   });
 
-  it("moves a device to another site", () => {
+  it("moves a device to another area", () => {
     const r = drop("device:t", 650, 296);
-    expect(applyOps(doc, r.ops)).toMatchObject({ devices: [{}, {}, { id: "t", site: "b" }, {}] });
-    expect(r.marker.frame).toBe("site:b");
+    expect(applyOps(doc, r.ops)).toMatchObject({ devices: [{}, {}, { id: "t", area: "b" }, {}] });
+    expect(r.marker.frame).toBe("area:b");
     expect(r.hints.nodes).toMatchObject({ "device:u": { layer: 0 }, "device:t": { layer: 0 } });
   });
 
-  it("moves a device to the unassigned frame by removing its site", () => {
+  it("moves a device to the unassigned frame by removing its area", () => {
     const d = { ...doc, devices: [...doc.devices, { id: "x" }] };
     const g = toGraph(d);
-    const pos = new Map([...positions, ["site:?", box(800, 200, 200, 200)], ["device:x", box(20, 60)]]);
+    const pos = new Map([...positions, ["area:?", box(800, 200, 200, 200)], ["device:x", box(20, 60)]]);
     const r = dropNode(d, g, pos, emptyHints(), "device:r", { x: 900, y: 300 })!;
     expect((applyOps(d, r.ops) as typeof d).devices[0]).toEqual({ id: "r" });
   });
 
-  it("reorders site frames", () => {
-    expect(drop("site:b", 10, 300).hints.sites).toEqual(["b", "a"]);
-    expect(drop("site:a", 900, 300).hints.sites).toEqual(["b", "a"]);
+  it("reorders area frames", () => {
+    expect(drop("area:b", 10, 300).hints.areas).toEqual(["b", "a"]);
+    expect(drop("area:a", 900, 300).hints.areas).toEqual(["b", "a"]);
   });
 
   it("reorders clouds", () => {
@@ -81,9 +81,34 @@ describe("dropNode", () => {
   });
 
   it("keeps hints of other frames", () => {
-    const hints = { sites: [], nodes: { "device:u": { order: 5, layer: 3 } } };
+    const hints = { areas: [], nodes: { "device:u": { order: 5, layer: 3 } } };
     const r = dropNode(doc, graph, positions, hints, "device:s", { x: 10, y: 296 })!;
     expect(r.hints.nodes["device:u"]).toEqual({ order: 5, layer: 3 });
+  });
+
+  it("moves a device into the innermost frame at the drop point", () => {
+    const d = { areas: [{ id: "a" }, { id: "a1", parent: "a" }], devices: [{ id: "r", area: "a" }] };
+    const pos = new Map([
+      ["area:a", box(0, 0, 600, 400)],
+      ["area:a1", box(200, 100, 300, 250)],
+      ["device:r", box(20, 60)],
+    ]);
+    const r = dropNode(d, toGraph(d), pos, emptyHints(), "device:r", { x: 350, y: 250 })!;
+    expect(applyOps(d, r.ops)).toMatchObject({ devices: [{ id: "r", area: "a1" }] });
+    expect(r.marker.frame).toBe("area:a1");
+  });
+
+  it("reorders an area only among the areas in the same frame", () => {
+    const d = { areas: [{ id: "a" }, { id: "a1", parent: "a" }, { id: "a2", parent: "a" }, { id: "b" }] };
+    const pos = new Map([
+      ["area:a", box(0, 0, 600, 400)],
+      ["area:a1", box(20, 100, 200, 200)],
+      ["area:a2", box(300, 100, 200, 200)],
+      ["area:b", box(700, 0, 200, 200)],
+    ]);
+    const r = dropNode(d, toGraph(d), pos, { areas: ["b", "a"], nodes: {} }, "area:a2", { x: 0, y: 150 })!;
+    expect(r.ops).toEqual([]);
+    expect(r.hints.areas).toEqual(["b", "a", "a2", "a1"]);
   });
 
   it("does not move a ?", () => {

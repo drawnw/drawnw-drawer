@@ -7,15 +7,15 @@ const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __d
 
 test("marks the element of an error and focuses it from the problems list", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "invalid/R-1_skips_L-3_when_site_unknown.yaml"));
-  // b refers to a site that does not exist: it is drawn in the unassigned frame, marked red.
-  await expect(node(page, "device:b")).toHaveClass(/diag-error/);
-  await expect(node(page, "device:a")).not.toHaveClass(/diag-/);
+  await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "invalid/R-1_skips_R-7_when_area_unknown.yaml"));
+  // d refers to an area that does not exist: it is drawn in the unassigned frame, marked red.
+  await expect(node(page, "device:d")).toHaveClass(/diag-error/);
+  await expect(node(page, "area:hq")).not.toHaveClass(/diag-/);
   await expect(page.getByTestId("status")).toContainText("エラー 1 件");
 
   await page.getByTestId("problems-toggle").click();
   await page.getByTestId("problem").first().click();
-  await expect(page.getByTestId("prop-id")).toHaveValue("b");
+  await expect(page.getByTestId("prop-id")).toHaveValue("d");
 });
 
 test("draws a segment region when it is checked in the legend", async ({ page }) => {

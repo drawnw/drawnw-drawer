@@ -1,5 +1,6 @@
 // View state: not part of the document, not in the undo history.
 import { create } from "zustand";
+import type { Placeholder } from "@/model/keys";
 import type { LinkType } from "@/model/ops";
 
 export type Mode = "edit" | "view";
@@ -16,8 +17,11 @@ export interface UiState {
   visibleSegments: string[];
   /** A message for the user (e.g. a file that could not be read). */
   notice: string | null;
-  /** "?" placed from the parts list but not connected yet: shown, never saved. */
-  looseUnknowns: string[];
+  /**
+   * "?" and "×" placed from the parts list but not connected yet: shown, never saved.
+   * Keys are `loose:<unknown|none>:<n>`.
+   */
+  loosePlaceholders: string[];
   /** Bumped to fit the whole diagram in view once it is laid out (e.g. after opening a file). */
   fitRequest: number;
   /** Tab of the right-hand panel. */
@@ -32,8 +36,8 @@ export interface UiState {
   setLinkType(type: LinkType): void;
   toggleSegment(id: string): void;
   setNotice(notice: string | null): void;
-  addLooseUnknown(): string;
-  removeLooseUnknowns(keys: string[]): void;
+  addLoose(kind: Placeholder): string;
+  removeLoose(keys: string[]): void;
   requestFit(): void;
   setPanel(panel: SidePanel): void;
   setProblemsOpen(open: boolean): void;
@@ -48,7 +52,7 @@ export const useUiStore = create<UiState>()((set) => ({
   linkType: "cable",
   visibleSegments: [],
   notice: null,
-  looseUnknowns: [],
+  loosePlaceholders: [],
   fitRequest: 0,
   panel: "properties",
   problemsOpen: false,
@@ -65,12 +69,12 @@ export const useUiStore = create<UiState>()((set) => ({
         : [...s.visibleSegments, id],
     })),
   setNotice: (notice) => set({ notice }),
-  addLooseUnknown() {
-    const key = `loose:${++looseCount}`;
-    set((s) => ({ looseUnknowns: [...s.looseUnknowns, key] }));
+  addLoose(kind) {
+    const key = `loose:${kind}:${++looseCount}`;
+    set((s) => ({ loosePlaceholders: [...s.loosePlaceholders, key] }));
     return key;
   },
-  removeLooseUnknowns: (keys) => set((s) => ({ looseUnknowns: s.looseUnknowns.filter((k) => !keys.includes(k)) })),
+  removeLoose: (keys) => set((s) => ({ loosePlaceholders: s.loosePlaceholders.filter((k) => !keys.includes(k)) })),
   requestFit: () => set((s) => ({ fitRequest: s.fitRequest + 1 })),
   setPanel: (panel) => set({ panel }),
   setProblemsOpen: (problemsOpen) => set({ problemsOpen }),

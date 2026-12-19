@@ -1,6 +1,8 @@
-import { placePart } from "@/app/actions";
+import { type Part, placePart } from "@/app/actions";
 import { DeviceIcon } from "@/diagram/icons";
 import { PART_MIME, PARTS } from "./partList";
+
+const PART_MARK: Record<Exclude<Part["kind"], "device">, string> = { area: "▭", cloud: "☁", unknown: "?", none: "×" };
 
 /** The parts list: drag a part onto the canvas, or click to add it. */
 export function Parts() {
@@ -26,7 +28,7 @@ export function Parts() {
                 <DeviceIcon role={part.role} />
               </span>
             ) : (
-              <span className="text-base">{part.kind === "site" ? "▭" : part.kind === "cloud" ? "☁" : "?"}</span>
+              <span className="text-base">{PART_MARK[part.kind]}</span>
             )}
           </span>
           {label}

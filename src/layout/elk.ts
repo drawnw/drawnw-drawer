@@ -1,6 +1,6 @@
 // Graph + hints → ELK input, and ELK output → positions.
 import type { ElkExtendedEdge, ElkNode, LayoutOptions } from "elkjs/lib/elk-api";
-import { type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
+import { containerOf, framesOf, type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
 import type { LayoutHints } from "./hints";
 import { distances, downward } from "./orient";
 
@@ -13,6 +13,7 @@ export const NODE_REM: Record<GraphNode["kind"], { width: number; height: number
   device: { width: 6, height: 5.25 },
   cloud: { width: 7.5, height: 4 },
   unknown: { width: 2.5, height: 2.5 },
+  none: { width: 2.5, height: 2.5 },
   missing: { width: 2.5, height: 2.5 },
 };
 
@@ -25,10 +26,10 @@ export interface Metrics {
 /** 1rem in browsers left at their default text size (and in tests). */
 export const DEFAULT_METRICS: Metrics = { rem: 16, sizes: {} };
 
-// Each site frame is laid out on its own (SEPARATE_CHILDREN): with INCLUDE_CHILDREN, ELK ignores
+// Each area frame is laid out on its own (SEPARATE_CHILDREN): with INCLUDE_CHILDREN, ELK ignores
 // both the model order and the partitions inside the frames. Edges are drawn by React Flow, so
-// ELK only needs them to place nodes; links between frames are given to the root as links
-// between the frames.
+// ELK only needs them to place nodes; a link between two frames is given to the innermost frame
+// (or the root) holding both, as a link between what holds each end there.
 function layered(rem: number): LayoutOptions {
   return {
     "elk.algorithm": "layered",
@@ -64,10 +65,10 @@ function atOrder(kids: ElkNode[], layerOf: Map<string, number>): ElkNode[] {
   return kids.map((k, i) => ({ ...k, x: i * 100_000, y: (layerOf.get(k.id) ?? 0) * 100_000 }));
 }
 
-function siteOptions(rem: number): LayoutOptions {
+function areaOptions(rem: number): LayoutOptions {
   return {
     ...layered(rem),
-    // Room above for the site name and the port names of the top row.
+    // Room above for the area name and the port names of the top row.
     "elk.padding": `[top=${3.75 * rem},left=${1.5 * rem},bottom=${2 * rem},right=${1.5 * rem}]`,
     // An empty frame still needs room to be seen and to drop devices into.
     "elk.nodeSize.constraints": "[MINIMUM_SIZE]",
@@ -82,8 +83,23 @@ export interface Box {
   height: number;
 }
 
-/** Positions of sites and nodes. Children of a site are relative to it. */
+/** Positions of area frames and nodes. Children of a frame are relative to it. */
 export type Positions = Map<string, Box>;
+
+/** The box of a frame or node in absolute coordinates (adding up the frames it is in). */
+export function absoluteBox(graph: Graph, positions: Positions, key: string): Box | undefined {
+  const box = positions.get(key);
+  if (!box) return undefined;
+  let { x, y } = box;
+  for (const f of framesOf(graph, key)) {
+    const p = positions.get(f);
+    if (p) {
+      x += p.x;
+      y += p.y;
+    }
+  }
+  return { ...box, x, y };
+}
 
 function byHint(hints: LayoutHints, fallback: (key: string) => number) {
   return (a: string, b: string) => {
@@ -106,7 +122,7 @@ function leaf(node: GraphNode, layer: number | undefined, metrics: Metrics): Elk
 }
 
 /**
- * Layer hints by node. A "?" or a missing end has none of its own; it goes one layer below the
+ * Layer hints by node. A "?", "×" or missing end has none of its own; it goes one layer below the
  * node at the other end when that one has a layer (otherwise it would be pulled to the top).
  */
 export function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
@@ -119,13 +135,13 @@ export function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
     for (const [end, other] of [[e.source, e.target], [e.target, e.source]] as const) {
       const n = graph.nodes.find((x) => x.key === end);
       const l = out.get(other);
-      if ((n?.kind === "unknown" || n?.kind === "missing") && l !== undefined) out.set(end, l + 1);
+      if ((n?.kind === "unknown" || n?.kind === "none" || n?.kind === "missing") && l !== undefined) out.set(end, l + 1);
     }
   }
   return out;
 }
 
-/** Orders a list of nodes: by hint, then as written in the YAML; "?" and missing ends last. */
+/** Orders a list of nodes: by hint, then as written in the YAML; "?", "×" and missing ends last. */
 function ordered(nodes: GraphNode[], hints: LayoutHints): GraphNode[] {
   const pos = new Map(nodes.map((n, i) => [n.key, i]));
   const rank = (n: GraphNode) => (n.kind === "device" || n.kind === "cloud" ? 0 : 1);
@@ -138,20 +154,23 @@ function withPartitions(children: ElkNode[], options: LayoutOptions): LayoutOpti
   return partitioned ? { ...options, "elk.partitioning.activate": "true" } : options;
 }
 
+const ROOT = "root";
+
 export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAULT_METRICS): ElkNode {
-  const siteOpts = siteOptions(metrics.rem);
-  const rootOpts = layered(metrics.rem);
-  const inFrame = new Map<string, GraphNode[]>(graph.sites.map((s) => [s.key, []]));
-  const top: GraphNode[] = [];
-  /** The root-level element each node is in: its frame, or itself. */
-  const container = new Map<string, string>();
-  for (const n of graph.nodes) {
-    const parent = n.kind === "cloud" ? undefined : n.parent;
-    const frame = parent !== undefined ? inFrame.get(parent) : undefined;
-    if (frame) frame.push(n);
-    else top.push(n);
-    container.set(n.key, frame ? parent! : n.key);
+  const areaOpts = areaOptions(metrics.rem);
+  /** What each container (an area frame, or the root) holds directly. */
+  const nodesIn = new Map<string, GraphNode[]>([[ROOT, []]]);
+  const framesIn = new Map<string, string[]>([[ROOT, []]]);
+  for (const a of graph.areas) {
+    nodesIn.set(a.key, []);
+    framesIn.set(a.key, []);
   }
+  const containerKey = (key: string) => containerOf(graph, key) ?? ROOT;
+  for (const a of graph.areas) framesIn.get(containerKey(a.key))!.push(a.key);
+  for (const n of graph.nodes) nodesIn.get(containerKey(n.key))!.push(n);
+
+  /** The containers `key` is in, outermost (the root) first, ending with `key` itself. */
+  const chain = (key: string) => [ROOT, ...framesOf(graph, key).reverse(), key];
 
   const layerOf = layers(graph, hints);
   /**
@@ -164,54 +183,72 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
   const clouds = new Set(graph.nodes.filter((n) => n.kind === "cloud").map((n) => n.key));
   const dist = distances(graph);
   /** A frame is as far out as its nearest node. */
-  const containerDist = new Map<string, number>();
-  for (const [key, c] of container) containerDist.set(c, Math.min(containerDist.get(c) ?? Infinity, dist.get(key) ?? 0));
-  const frameEdges = new Map<string, ElkExtendedEdge[]>(graph.sites.map((s) => [s.key, []]));
-  const rootEdges = new Map<string, ElkExtendedEdge>();
+  const reach = new Map<string, number>(dist);
+  for (const n of graph.nodes) {
+    for (const f of framesOf(graph, n.key)) reach.set(f, Math.min(reach.get(f) ?? Infinity, dist.get(n.key) ?? 0));
+  }
+  const edgesIn = new Map<string, Map<string, ElkExtendedEdge>>([...nodesIn.keys()].map((k) => [k, new Map()]));
   for (const e of graph.edges) {
-    const a = container.get(e.source)!;
-    const b = container.get(e.target)!;
-    // Layers are per frame (or among the nodes outside frames): compare them only within one.
-    const together = a === b || (a === e.source && b === e.target);
-    if (together && sameLayer(e.source, e.target)) continue;
-    if (a === b && frameEdges.has(a)) {
-      const [from, to] = downward(e.source, e.target, dist, (k) => layerOf.get(k));
-      frameEdges.get(a)!.push({ id: e.key, sources: [from], targets: [to] });
-    } else if (a !== b) {
-      // Clouds (distance 0) go above the sites they connect, as is usual for network diagrams.
-      const [from, to] = downward(a, b, containerDist, (k) => (clouds.has(k) ? layerOf.get(k) : undefined));
-      if (!rootEdges.has(`${from}>${to}`)) rootEdges.set(`${from}>${to}`, { id: `${from}>${to}`, sources: [from], targets: [to] });
-    }
+    const ca = chain(e.source);
+    const cb = chain(e.target);
+    let i = 0;
+    while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++;
+    if (i >= ca.length || i >= cb.length) continue; // an end inside the other: not a layout edge
+    const where = ca[i - 1]!;
+    const a = ca[i]!;
+    const b = cb[i]!;
+    const nodesThere = a === e.source && b === e.target;
+    // Layers are per container: compare them only between nodes in the same one.
+    if (nodesThere && sameLayer(e.source, e.target)) continue;
+    const [from, to] = nodesThere
+      ? downward(e.source, e.target, dist, (k) => layerOf.get(k))
+      : // Clouds (distance 0) go above the frames they connect, as is usual for network diagrams.
+        downward(a, b, reach, (k) => (clouds.has(k) ? layerOf.get(k) : undefined));
+    const id = nodesThere ? e.key : `${from}>${to}`;
+    const list = edgesIn.get(where)!;
+    if (!list.has(id) && !list.has(`${to}>${from}`)) list.set(id, { id, sources: [from], targets: [to] });
   }
 
-  const siteOrder = (key: string) => {
+  /** Frames among siblings: as dragged (`hints.areas`), else as written; the unassigned frame last. */
+  const frameOrder = (key: string) => {
     if (key === UNASSIGNED) return Number.MAX_SAFE_INTEGER;
-    const s = graph.sites.find((x) => x.key === key)!;
-    const hinted = s.id !== undefined ? hints.sites.indexOf(s.id) : -1;
-    return hinted >= 0 ? hinted - graph.sites.length : s.index;
+    const a = graph.areas.find((x) => x.key === key)!;
+    const hinted = a.id !== undefined ? hints.areas.indexOf(a.id) : -1;
+    return hinted >= 0 ? hinted - graph.areas.length : a.index;
   };
-  const sites = [...graph.sites].sort((a, b) => siteOrder(a.key) - siteOrder(b.key));
 
-  const children: ElkNode[] = [
-    ...sites.map((s) => {
-      const members = inFrame.get(s.key)!;
-      const kids = ordered(members, hints).map((n) => leaf(n, layerOf.get(n.key), metrics));
-      const hinted = members.some((n) => hints.nodes[n.key]?.order !== undefined);
+  const build = (key: string): ElkNode[] => {
+    const frames = [...framesIn.get(key)!].sort((a, b) => frameOrder(a) - frameOrder(b));
+    const nodes = ordered(nodesIn.get(key)!, hints);
+    const frameKids: ElkNode[] = frames.map((f) => {
+      const kids = build(f);
+      const own = nodesIn.get(f)!;
+      // Kept as dragged once a node or a frame in it has been moved; otherwise ELK cuts crossings.
+      const hinted = own.some((n) => hints.nodes[n.key]?.order !== undefined) || framesIn.get(f)!.some((c) => hasAreaHint(c));
       return {
-        id: s.key,
+        id: f,
         children: hinted ? atOrder(kids, layerOf) : kids,
-        edges: frameEdges.get(s.key),
-        layoutOptions: withPartitions(kids, { ...siteOpts, ...(hinted ? KEPT_ORDER : FREE_ORDER) }),
+        edges: [...edgesIn.get(f)!.values()],
+        layoutOptions: withPartitions(kids, { ...areaOpts, ...(hinted ? KEPT_ORDER : FREE_ORDER) }),
       };
-    }),
-    ...ordered(top, hints).map((n) => leaf(n, layerOf.get(n.key), metrics)),
-  ];
-  // The order of the site frames and of the clouds is kept as written or as dragged.
+    });
+    const leaves = nodes.map((n) => leaf(n, layerOf.get(n.key), metrics));
+    // At the top, frames come before the clouds and the rest (as before nesting); inside a frame,
+    // its devices before the frames in it.
+    return key === ROOT ? [...frameKids, ...leaves] : [...leaves, ...frameKids];
+  };
+  const hasAreaHint = (key: string) => {
+    const a = graph.areas.find((x) => x.key === key);
+    return a?.id !== undefined && hints.areas.includes(a.id);
+  };
+
+  const children = build(ROOT);
+  // The order of the top frames and of the clouds is kept as written or as dragged.
   return {
-    id: "root",
+    id: ROOT,
     children: atOrder(children, layerOf),
-    edges: [...rootEdges.values()],
-    layoutOptions: withPartitions(children, { ...rootOpts, ...KEPT_ORDER }),
+    edges: [...edgesIn.get(ROOT)!.values()],
+    layoutOptions: withPartitions(children, { ...layered(metrics.rem), ...KEPT_ORDER }),
   };
 }
 

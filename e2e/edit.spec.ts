@@ -3,9 +3,9 @@ import { expect, type Page, test } from "@playwright/test";
 const node = (page: Page, key: string) => page.locator(`.react-flow__node[data-id="${key}"]`);
 const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __drawnw: { yaml(): string } }).__drawnw.yaml());
 
-/** Drops a part into a site frame, in its top-left margin (devices may cover the centre). */
-async function dropInto(page: Page, part: string, site: string) {
-  await page.getByTestId(`part-${part}`).dragTo(node(page, site), { targetPosition: { x: 12, y: 48 } });
+/** Drops a part into an area frame, in its top-left margin (devices may cover the centre). */
+async function dropInto(page: Page, part: string, area: string) {
+  await page.getByTestId(`part-${part}`).dragTo(node(page, area), { targetPosition: { x: 12, y: 48 } });
 }
 
 /** The node's box once it has stopped moving (layout and viewport fitting are asynchronous). */
@@ -30,46 +30,45 @@ async function drawLine(page: Page, from: string, to: string, side: "top" | "rig
   await page.mouse.up();
 }
 
-test("place a site and two devices, connect them, and rename an interface", async ({ page }) => {
+test("place an area and two devices, connect them, and change an interface id", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("part-site").click();
-  await expect(node(page, "site:site-1")).toBeVisible();
+  await page.getByTestId("part-area").click();
+  await expect(node(page, "area:area-1")).toBeVisible();
 
-  await dropInto(page, "router", "site:site-1");
+  await dropInto(page, "router", "area:area-1");
   await expect(node(page, "device:router-1")).toBeVisible();
-  await dropInto(page, "l3switch", "site:site-1");
+  await dropInto(page, "l3switch", "area:area-1");
   await expect(node(page, "device:l3switch-1")).toBeVisible();
 
   await drawLine(page, "device:router-1", "device:l3switch-1");
-  // Connected at once, without asking for interface names.
+  // Connected at once, without asking for interface ids.
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
   expect(await yaml(page)).toContain("- { device: router-1, interface: if-1 }\n      - { device: l3switch-1, interface: if-1 }");
 
   await node(page, "device:router-1").click();
-  await page.getByTestId("prop-if-name-0").fill("ge0");
-  await page.getByTestId("prop-if-name-0").press("Enter");
+  await page.getByTestId("prop-if-id-0").fill("ge0");
+  await page.getByTestId("prop-if-id-0").press("Enter");
 
   expect(await yaml(page)).toBe(
     [
-      'drawnw: "0.1"',
+      'drawnw: "0.2"',
       "network:",
-      "  name: network",
+      "  id: network",
       "",
-      "sites:",
-      "  - id: site-1",
-      "    name: site-1",
+      "areas:",
+      "  - id: area-1",
       "",
       "devices:",
       "  - id: router-1",
-      "    site: site-1",
+      "    area: area-1",
       "    role: router",
       "    interfaces:",
-      "      - name: ge0",
+      "      - id: ge0",
       "  - id: l3switch-1",
-      "    site: site-1",
+      "    area: area-1",
       "    role: l3switch",
       "    interfaces:",
-      "      - name: if-1",
+      "      - id: if-1",
       "",
       "links:",
       "  - type: cable",
@@ -86,14 +85,14 @@ test("place a site and two devices, connect them, and rename an interface", asyn
 
 test("a ? becomes an unknown endpoint, and deleting the device removes its line", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("part-site").click();
-  await dropInto(page, "router", "site:site-1");
+  await page.getByTestId("part-area").click();
+  await dropInto(page, "router", "area:area-1");
   await page.getByTestId("part-unknown").click();
-  await expect(node(page, "loose:1")).toBeVisible();
+  await expect(node(page, "loose:unknown:1")).toBeVisible();
 
-  await drawLine(page, "device:router-1", "loose:1");
+  await drawLine(page, "device:router-1", "loose:unknown:1");
   await expect(node(page, "unknown:router-1/if-1")).toBeVisible();
-  await expect(node(page, "loose:1")).toHaveCount(0);
+  await expect(node(page, "loose:unknown:1")).toHaveCount(0);
   expect(await yaml(page)).toContain("- { device: router-1, interface: if-1 }\n      - { unknown: true }");
 
   await node(page, "device:router-1").click();
@@ -102,11 +101,34 @@ test("a ? becomes an unknown endpoint, and deleting the device removes its line"
   expect(await yaml(page)).not.toContain("endpoints");
 });
 
+test("an area dropped on another is nested in it, and a × is an endpoint with no connection", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-area").click();
+  await dropInto(page, "area", "area:area-1");
+  await expect(node(page, "area:area-2")).toBeVisible();
+  await dropInto(page, "l2switch", "area:area-2");
+  await expect(node(page, "device:l2switch-1")).toBeVisible();
+  // The inner frame is drawn inside the outer one.
+  const outer = (await node(page, "area:area-1").boundingBox())!;
+  const inner = (await node(page, "area:area-2").boundingBox())!;
+  expect(inner.x).toBeGreaterThan(outer.x);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+
+  await page.getByTestId("part-none").click();
+  await drawLine(page, "device:l2switch-1", "loose:none:1");
+  await expect(node(page, "none:l2switch-1/if-1")).toBeVisible();
+  const text = await yaml(page);
+  expect(text).toContain("  - id: area-2\n    parent: area-1\n");
+  expect(text).toContain("  - id: l2switch-1\n    area: area-2\n");
+  expect(text).toContain("- { device: l2switch-1, interface: if-1 }\n      - { none: true }");
+  await page.screenshot({ path: "test-results/nested-areas.png" });
+});
+
 test("renaming a device id updates the links", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("part-site").click();
-  await dropInto(page, "router", "site:site-1");
-  await dropInto(page, "router", "site:site-1");
+  await page.getByTestId("part-area").click();
+  await dropInto(page, "router", "area:area-1");
+  await dropInto(page, "router", "area:area-1");
   await drawLine(page, "device:router-1", "device:router-2");
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
 
@@ -119,9 +141,9 @@ test("renaming a device id updates the links", async ({ page }) => {
 
 test("a line can be drawn from the grip on any side", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("part-site").click();
-  await dropInto(page, "router", "site:site-1");
-  await dropInto(page, "router", "site:site-1");
+  await page.getByTestId("part-area").click();
+  await dropInto(page, "router", "area:area-1");
+  await dropInto(page, "router", "area:area-1");
   await expect(node(page, "device:router-2")).toBeVisible();
   await node(page, "device:router-1").hover();
   await expect(node(page, "device:router-1").locator(".grip")).toHaveCount(4);
@@ -136,9 +158,9 @@ test("a line can be drawn from the grip on any side", async ({ page }) => {
 
 test("the delete button in the properties panel deletes the selected element", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("part-site").click();
-  await dropInto(page, "router", "site:site-1");
-  await dropInto(page, "router", "site:site-1");
+  await page.getByTestId("part-area").click();
+  await dropInto(page, "router", "area:area-1");
+  await dropInto(page, "router", "area:area-1");
   await drawLine(page, "device:router-1", "device:router-2");
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
 
@@ -163,8 +185,8 @@ test("the delete button in the properties panel deletes the selected element", a
 
 test("the grips do not cover the port names", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("part-site").click();
-  for (let i = 0; i < 4; i++) await dropInto(page, "router", "site:site-1");
+  await page.getByTestId("part-area").click();
+  for (let i = 0; i < 4; i++) await dropInto(page, "router", "area:area-1");
   await expect(node(page, "device:router-4")).toBeVisible();
   // router-2 gets ports above, below and beside it.
   await drawLine(page, "device:router-1", "device:router-2");

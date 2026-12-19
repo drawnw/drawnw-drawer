@@ -15,7 +15,7 @@ export type Target =
   /** `/`, `/network…`, or anything that no longer exists: the problems panel only. */
   | { kind: "none" };
 
-const KIND = { sites: "site", devices: "device", clouds: "cloud" } as const;
+const KIND = { areas: "area", devices: "device", clouds: "cloud" } as const;
 
 export function targetOf(doc: unknown, ptr: string): Target {
   let tokens: string[];
@@ -29,14 +29,14 @@ export function targetOf(doc: unknown, ptr: string): Target {
   if (top === undefined || idx === undefined || !Number.isInteger(i) || i < 0 || i >= items(doc, top).length) return { kind: "none" };
 
   switch (top) {
-    case "sites":
+    case "areas":
     case "devices":
     case "clouds": {
       const key = itemKeys(doc, KIND[top])[i]!;
       if (top === "devices" && field === "interfaces" && sub !== undefined) {
         const iface = (items(doc, "devices")[i] as Record<string, unknown>).interfaces;
         const f = Array.isArray(iface) ? iface[Number(sub)] : undefined;
-        if (isObject(f) && typeof f.name === "string") return { kind: "port", key, port: f.name };
+        if (isObject(f) && typeof f.id === "string") return { kind: "port", key, port: f.id };
       }
       return { kind: "node", key };
     }

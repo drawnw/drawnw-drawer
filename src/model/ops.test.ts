@@ -6,7 +6,7 @@ import {
   addCircuit,
   addCloud,
   addDevice,
-  addSite,
+  addArea,
   connect,
   reconnect,
   removeItem,
@@ -22,11 +22,11 @@ describe("building a document", () => {
     let doc: unknown = emptyDocument("t");
     const step = (ops: Parameters<typeof applyOps>[1]) => (doc = applyOps(doc, ops));
 
-    const site = addSite(doc);
-    step(site.ops);
-    const r = addDevice(doc, "router", site.id);
+    const area = addArea(doc);
+    step(area.ops);
+    const r = addDevice(doc, "router", area.id);
     step(r.ops);
-    const s = addDevice(doc, "l3switch", site.id);
+    const s = addDevice(doc, "l3switch", area.id);
     step(s.ops);
     const c = addCloud(doc);
     step(c.ops);
@@ -39,14 +39,14 @@ describe("building a document", () => {
     step(setField(doc, ["links", 1, "circuit"], k.id));
 
     expect(doc).toEqual({
-      drawnw: "0.1",
-      network: { name: "t" },
-      sites: [{ id: "site-1", name: "site-1" }],
+      drawnw: "0.2",
+      network: { id: "t" },
+      areas: [{ id: "area-1" }],
       devices: [
-        { id: "router-1", role: "router", site: "site-1", interfaces: [{ name: "ge0" }, { name: "ge2" }] },
-        { id: "l3switch-1", role: "l3switch", site: "site-1", interfaces: [{ name: "ge1" }] },
+        { id: "router-1", area: "area-1", role: "router", interfaces: [{ id: "ge0" }, { id: "ge2" }] },
+        { id: "l3switch-1", area: "area-1", role: "l3switch", interfaces: [{ id: "ge1" }] },
       ],
-      clouds: [{ id: "cloud-1", name: "cloud-1" }],
+      clouds: [{ id: "cloud-1" }],
       circuits: [{ id: "circuit-1", provider: "P", service: "IP-VPN" }],
       links: [
         { type: "cable", endpoints: [{ device: "router-1", interface: "ge0" }, { device: "l3switch-1", interface: "ge1" }] },
@@ -59,14 +59,16 @@ describe("building a document", () => {
 
 describe("connect", () => {
   it("declares new interfaces once, and not those already declared", () => {
-    const doc = { devices: [{ id: "a", interfaces: [{ name: "e0" }] }, { id: "b" }] };
+    const doc = { devices: [{ id: "a", interfaces: [{ id: "e0" }] }, { id: "b" }] };
     const out = applyOps(doc, connect(doc, { device: "a", interface: "e0" }, { device: "a", interface: "e1" }, "cable"));
-    expect(out).toMatchObject({ devices: [{ interfaces: [{ name: "e0" }, { name: "e1" }] }, { id: "b" }] });
+    expect(out).toMatchObject({ devices: [{ interfaces: [{ id: "e0" }, { id: "e1" }] }, { id: "b" }] });
     const self = applyOps(doc, connect(doc, { device: "b", interface: "x" }, { device: "b", interface: "x" }, "cable"));
-    expect(self).toMatchObject({ devices: [{}, { interfaces: [{ name: "x" }] }] });
+    expect(self).toMatchObject({ devices: [{}, { interfaces: [{ id: "x" }] }] });
   });
 
   it("draws links to devices that do not exist, without declaring anything", () => {
+    const none = applyOps({}, connect({}, { device: "ghost", interface: "e0" }, { none: true }, "cable"));
+    expect(none).toEqual({ links: [{ type: "cable", endpoints: [{ device: "ghost", interface: "e0" }, { none: true }] }] });
     const out = applyOps({}, connect({}, { device: "ghost", interface: "e0" }, { unknown: true }, "carrier"));
     expect(out).toEqual({
       links: [{ type: "carrier", endpoints: [{ device: "ghost", interface: "e0" }, { unknown: true }] }],
@@ -78,7 +80,7 @@ describe("reconnect", () => {
   it("replaces a ? with a device and declares the interface", () => {
     const doc = { devices: [{ id: "a" }], links: [{ type: "cable", endpoints: [{ cloud: "c" }, { unknown: true }] }] };
     expect(applyOps(doc, reconnect(doc, 0, 1, { device: "a", interface: "e0" }))).toEqual({
-      devices: [{ id: "a", interfaces: [{ name: "e0" }] }],
+      devices: [{ id: "a", interfaces: [{ id: "e0" }] }],
       links: [{ type: "cable", endpoints: [{ cloud: "c" }, { device: "a", interface: "e0" }] }],
     });
   });
@@ -110,32 +112,32 @@ describe("removeItem", () => {
   });
 
   it("leaves other references for the checker", () => {
-    const d = { sites: [{ id: "s" }], devices: [{ id: "a", site: "s" }] };
-    expect(applyOps(d, removeItem(d, "sites", 0))).toEqual({ sites: [], devices: [{ id: "a", site: "s" }] });
+    const d = { areas: [{ id: "s" }], devices: [{ id: "a", area: "s" }] };
+    expect(applyOps(d, removeItem(d, "areas", 0))).toEqual({ areas: [], devices: [{ id: "a", area: "s" }] });
   });
 });
 
 describe("renameId", () => {
   const doc = {
-    sites: [{ id: "s" }, { id: "t" }],
+    areas: [{ id: "s" }, { id: "t", parent: "s" }],
     devices: [
-      { id: "d", site: "s", interfaces: [{ name: "e0", segments: ["g", "h"] }, { name: "e1" }] },
-      { id: "x", site: "t" },
+      { id: "d", area: "s", interfaces: [{ id: "e0", segments: ["g", "h"] }, { id: "e1" }] },
+      { id: "x", area: "t" },
     ],
     clouds: [{ id: "c" }],
     circuits: [{ id: "k" }],
-    segments: [{ id: "g", sites: ["s", "t"] }, { id: "h", sites: ["t"] }],
+    segments: [{ id: "g", areas: ["s", "t"] }, { id: "h", areas: ["t"] }],
     links: [
       { circuit: "k", endpoints: [{ device: "d", interface: "e0" }, { cloud: "c" }] },
       { endpoints: [{ device: "x", interface: "e0" }, { device: "d", interface: "e1" }] },
     ],
   };
 
-  it("renames a site and its references", () => {
-    expect(applyOps(doc, renameId(doc, "sites", 0, "S"))).toMatchObject({
-      sites: [{ id: "S" }, { id: "t" }],
-      devices: [{ site: "S" }, { site: "t" }],
-      segments: [{ sites: ["S", "t"] }, { sites: ["t"] }],
+  it("renames an area and its references", () => {
+    expect(applyOps(doc, renameId(doc, "areas", 0, "S"))).toMatchObject({
+      areas: [{ id: "S" }, { id: "t", parent: "S" }],
+      devices: [{ area: "S" }, { area: "t" }],
+      segments: [{ areas: ["S", "t"] }, { areas: ["t"] }],
     });
   });
 
@@ -180,13 +182,13 @@ describe("setField", () => {
 });
 
 describe("renameInterface", () => {
-  it("renames the interface and the endpoints on that device", () => {
+  it("changes the interface id and the endpoints on that device", () => {
     const doc = {
-      devices: [{ id: "a", interfaces: [{ name: "e0" }] }, { id: "b", interfaces: [{ name: "e0" }] }],
+      devices: [{ id: "a", interfaces: [{ id: "e0" }] }, { id: "b", interfaces: [{ id: "e0" }] }],
       links: [{ endpoints: [{ device: "a", interface: "e0" }, { device: "b", interface: "e0" }] }],
     };
     expect(applyOps(doc, renameInterface(doc, 0, 0, "ge0"))).toEqual({
-      devices: [{ id: "a", interfaces: [{ name: "ge0" }] }, { id: "b", interfaces: [{ name: "e0" }] }],
+      devices: [{ id: "a", interfaces: [{ id: "ge0" }] }, { id: "b", interfaces: [{ id: "e0" }] }],
       links: [{ endpoints: [{ device: "a", interface: "ge0" }, { device: "b", interface: "e0" }] }],
     });
   });

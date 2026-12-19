@@ -1,27 +1,33 @@
 // drawnw → the diagram's graph. Independent of React Flow and of the layout.
 // Any document can be drawn: elements that do not fit are placed, not rejected.
 import { isObject, items, str } from "@/model/draft";
-import { itemKeys, linkKey, readEndpoint, unknownKeys } from "@/model/keys";
+import { itemKeys, linkKey, type Placeholder, placeholderKeys, readEndpoint } from "@/model/keys";
 
-/** The frame for devices without a (known) site. */
-export const UNASSIGNED = "site:?";
+/** The frame for devices without a (known) area. */
+export const UNASSIGNED = "area:?";
 
-export interface SiteFrame {
+export interface AreaFrame {
   key: string;
-  /** Index in `sites`, or -1 for the unassigned frame. */
+  /** Index in `areas`, or -1 for the unassigned frame. */
   index: number;
   id?: string;
   label: string;
+  /**
+   * Key of the frame this one is drawn in (`areas[].parent`). None at the top, and also when the
+   * parent is not an area or the parents loop back (R-8, A-1): such an area is drawn at the top.
+   */
+  parent?: string;
 }
 
 export type GraphNode =
   | { kind: "device"; key: string; index: number; id?: string; role?: string; label: string; parent: string; ports: string[] }
   | { kind: "cloud"; key: string; index: number; id?: string; label: string; cloudKind?: string }
   /**
-   * "?": one per `{ unknown: true }` endpoint, next to the other end; or a "?"
-   * placed from the parts list and not connected yet (`link` -1, not saved).
+   * "?" and "×" (no connection): one per `{ unknown: true }` / `{ none: true }`
+   * endpoint, next to the other end; or one placed from the parts list and not connected yet
+   * (`link` -1, not saved).
    */
-  | { kind: "unknown"; key: string; link: number; end: number; parent?: string }
+  | { kind: Placeholder; key: string; link: number; end: number; parent?: string }
   /** The end of a link whose endpoint refers to nothing, or is malformed. */
   | { kind: "missing"; key: string; link: number; end: number; ref?: string; parent?: string };
 
@@ -31,7 +37,7 @@ export interface GraphEdge {
   type?: string;
   source: string;
   target: string;
-  /** Port names on device ends. */
+  /** Interface ids on device ends. */
   sourcePort?: string;
   targetPort?: string;
   /** `links[].label`: the label on the cable. */
@@ -39,35 +45,98 @@ export interface GraphEdge {
 }
 
 export interface Graph {
-  sites: SiteFrame[];
+  /** Area frames, parents before their children. */
+  areas: AreaFrame[];
   nodes: GraphNode[];
   edges: GraphEdge[];
 }
 
-export function toGraph(doc: unknown, looseUnknowns: readonly string[] = []): Graph {
-  const siteKeys = itemKeys(doc, "site");
-  const sites: SiteFrame[] = items(doc, "sites").map((s, i) => {
-    const id = isObject(s) ? str(s.id) : undefined;
-    const name = isObject(s) ? str(s.name) : undefined;
-    return { key: siteKeys[i]!, index: i, id, label: name ?? id ?? `(sites[${i}])` };
+/** Keys of loose "?" / "×" placed from the parts list (ui store): `loose:<kind>:<n>`. */
+export function looseKind(key: string): Placeholder {
+  return key.startsWith("loose:none:") ? "none" : "unknown";
+}
+
+/** True for the "?" and "×" nodes. */
+export function isPlaceholder(n: GraphNode | undefined): n is Extract<GraphNode, { kind: Placeholder }> {
+  return n?.kind === "unknown" || n?.kind === "none";
+}
+
+/**
+ * The frame an area frame or a node is drawn in, or undefined at the top. Clouds are always at
+ * the top; a node whose frame is not drawn falls back to the top.
+ */
+export function containerOf(graph: Graph, key: string): string | undefined {
+  const area = graph.areas.find((a) => a.key === key);
+  if (area) return area.parent;
+  const n = graph.nodes.find((x) => x.key === key);
+  const parent = n && n.kind !== "cloud" ? n.parent : undefined;
+  return parent !== undefined && graph.areas.some((a) => a.key === parent) ? parent : undefined;
+}
+
+/** The frames `key` is in, innermost first. */
+export function framesOf(graph: Graph, key: string): string[] {
+  const out: string[] = [];
+  for (let k = containerOf(graph, key); k !== undefined; k = containerOf(graph, k)) out.push(k);
+  return out;
+}
+
+function areaFrames(doc: unknown): AreaFrame[] {
+  const keys = itemKeys(doc, "area");
+  const list = items(doc, "areas").map((a, i) => {
+    const o = isObject(a) ? a : {};
+    const id = str(o.id);
+    return { key: keys[i]!, index: i, id, label: str(o.name) ?? id ?? `(areas[${i}])`, parentId: str(o.parent) };
   });
-  const siteById = new Map<string, string>();
-  for (const s of sites) if (s.id !== undefined && !siteById.has(s.id)) siteById.set(s.id, s.key);
+  const byId = new Map<string, (typeof list)[number]>();
+  for (const a of list) if (a.id !== undefined && !byId.has(a.id)) byId.set(a.id, a);
+  const declared = (a: (typeof list)[number]) => (a.parentId !== undefined ? byId.get(a.parentId) : undefined);
+  /** True when following the parents from `a` comes back to `a`. */
+  const inLoop = (a: (typeof list)[number]) => {
+    const seen = new Set<string>();
+    for (let p = declared(a); p; p = declared(p)) {
+      if (p === a) return true;
+      if (seen.has(p.key)) return false;
+      seen.add(p.key);
+    }
+    return false;
+  };
+  const frames: AreaFrame[] = list.map((a) => {
+    const p = declared(a);
+    return { key: a.key, index: a.index, id: a.id, label: a.label, parent: p && !inLoop(a) ? p.key : undefined };
+  });
+  // Parents first, so a frame can be laid out and drawn after the one it is in.
+  const byKey = new Map(frames.map((f) => [f.key, f]));
+  const out: AreaFrame[] = [];
+  const done = new Set<string>();
+  const visit = (f: AreaFrame) => {
+    if (done.has(f.key)) return;
+    done.add(f.key);
+    if (f.parent !== undefined) visit(byKey.get(f.parent)!);
+    out.push(f);
+  };
+  frames.forEach(visit);
+  return out;
+}
+
+export function toGraph(doc: unknown, loosePlaceholders: readonly string[] = []): Graph {
+  const areas = areaFrames(doc);
+  const areaById = new Map<string, string>();
+  for (const a of [...areas].sort((x, y) => x.index - y.index)) if (a.id !== undefined && !areaById.has(a.id)) areaById.set(a.id, a.key);
 
   // Devices (and clouds) are found by the first item with the id, as the checker reports duplicates.
   const deviceKeys = itemKeys(doc, "device");
   const devices = items(doc, "devices").map((d, i) => {
     const o = isObject(d) ? d : {};
     const id = str(o.id);
-    const site = str(o.site);
+    const area = str(o.area);
     return {
       kind: "device" as const,
       key: deviceKeys[i]!,
       index: i,
       id,
       role: str(o.role),
-      label: id ?? `(devices[${i}])`,
-      parent: (site !== undefined && siteById.get(site)) || UNASSIGNED,
+      label: str(o.name) ?? id ?? `(devices[${i}])`,
+      parent: (area !== undefined && areaById.get(area)) || UNASSIGNED,
       ports: [] as string[],
     };
   });
@@ -83,7 +152,7 @@ export function toGraph(doc: unknown, looseUnknowns: readonly string[] = []): Gr
   const cloudById = new Map<string, string>();
   for (const c of clouds) if (c.id !== undefined && !cloudById.has(c.id)) cloudById.set(c.id, c.key);
 
-  const unknowns = unknownKeys(doc);
+  const placeholders = placeholderKeys(doc);
   const extra: GraphNode[] = [];
   const edges: GraphEdge[] = [];
 
@@ -91,7 +160,7 @@ export function toGraph(doc: unknown, looseUnknowns: readonly string[] = []): Gr
     const o = isObject(link) ? link : {};
     const eps = Array.isArray(o.endpoints) ? o.endpoints : [];
     const refs = [readEndpoint(eps[0]), readEndpoint(eps[1])];
-    // The frame of the device on the other end, to put a "?" or a missing end next to it.
+    // The frame of the device on the other end, to put a "?", "×" or missing end next to it.
     const nearFrame = (end: number) => {
       const other = refs[1 - end]!;
       return other.kind === "device" ? deviceById.get(other.device)?.parent : undefined;
@@ -106,9 +175,9 @@ export function toGraph(doc: unknown, looseUnknowns: readonly string[] = []): Gr
       } else if (ref.kind === "cloud") {
         const c = cloudById.get(ref.cloud);
         if (c) return { node: c };
-      } else if (ref.kind === "unknown") {
-        const key = unknowns.get(`${i}/${end}`)!;
-        extra.push({ kind: "unknown", key, link: i, end, parent: nearFrame(end) });
+      } else if (ref.kind === "unknown" || ref.kind === "none") {
+        const key = placeholders.get(`${i}/${end}`)!;
+        extra.push({ kind: ref.kind, key, link: i, end, parent: nearFrame(end) });
         return { node: key };
       }
       const key = `missing@${i}/${end}`;
@@ -129,8 +198,8 @@ export function toGraph(doc: unknown, looseUnknowns: readonly string[] = []): Gr
   });
 
   if (devices.some((d) => d.parent === UNASSIGNED) || extra.some((n) => "parent" in n && n.parent === UNASSIGNED)) {
-    sites.push({ key: UNASSIGNED, index: -1, label: "" });
+    areas.push({ key: UNASSIGNED, index: -1, label: "" });
   }
-  const loose: GraphNode[] = looseUnknowns.map((key) => ({ kind: "unknown", key, link: -1, end: -1 }));
-  return { sites, nodes: [...devices, ...clouds, ...extra, ...loose], edges };
+  const loose: GraphNode[] = loosePlaceholders.map((key) => ({ kind: looseKind(key), key, link: -1, end: -1 }));
+  return { areas, nodes: [...devices, ...clouds, ...extra, ...loose], edges };
 }

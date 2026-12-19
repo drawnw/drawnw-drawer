@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { T } from "@/app/text";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
-import type { CloudNode, DeviceNode, MissingNode, SiteNode, UnknownNode } from "./flow";
+import type { AreaNode, CloudNode, DeviceNode, MissingNode, NoneNode, UnknownNode } from "./flow";
 import { GRIP, portHandle, type Side, sideHandle } from "./flow";
 import { CloudShape, DeviceIcon } from "./icons";
 
@@ -69,17 +69,17 @@ function SideHandles() {
   );
 }
 
-export function SiteFrame({ data, selected }: NodeProps<SiteNode>) {
+export function AreaFrame({ data, selected }: NodeProps<AreaNode>) {
   return (
     <div
       className={cn(
-        "h-full w-full rounded-xl border-2 bg-[var(--site-fill)]",
-        data.unassigned ? "border-dashed border-[var(--site-stroke-muted)]" : "border-[var(--site-stroke)]",
+        "h-full w-full rounded-xl border-2 bg-[var(--area-fill)]",
+        data.unassigned ? "border-dashed border-[var(--area-stroke-muted)]" : "border-[var(--area-stroke)]",
         selected && "ring-2 ring-ring",
       )}
     >
       <div className="px-3 pt-2 text-sm font-semibold text-[var(--node-text)]">
-        {data.unassigned ? T.unassignedSite : data.label}
+        {data.unassigned ? T.unassignedArea : data.label}
       </div>
     </div>
   );
@@ -180,22 +180,31 @@ export function Cloud({ id, data, selected }: NodeProps<CloudNode>) {
   );
 }
 
-export function Unknown({ id, data, selected }: NodeProps<UnknownNode>) {
+/** A "?" or "×": an end that stands for no device. */
+function Placeholder({ id, mark, title, loose, selected }: { id: string; mark: string; title: string; loose?: boolean; selected: boolean }) {
   useHandles(id, "");
   return (
     <div
-      title={data.loose ? T.looseUnknown : T.unknownEndpoint}
+      title={loose ? T.loosePlaceholder(mark) : title}
       className={cn(
         "flex h-full w-full items-center justify-center rounded-full border-2 border-dashed border-[var(--node-stroke)] bg-[var(--node-fill)] text-lg font-bold text-[var(--node-text)]",
-        data.loose && "opacity-50",
+        loose && "opacity-50",
         selected && "ring-2 ring-ring",
       )}
     >
-      ?
+      {mark}
       <SideHandles />
       <Grip />
     </div>
   );
+}
+
+export function Unknown({ id, data, selected }: NodeProps<UnknownNode>) {
+  return <Placeholder id={id} mark="?" title={T.unknownEndpoint} loose={data.loose} selected={selected} />;
+}
+
+export function None({ id, data, selected }: NodeProps<NoneNode>) {
+  return <Placeholder id={id} mark="×" title={T.noneEndpoint} loose={data.loose} selected={selected} />;
 }
 
 export function Missing({ data }: NodeProps<MissingNode>) {

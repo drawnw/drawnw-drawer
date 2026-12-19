@@ -1,16 +1,18 @@
 // Identifiers of diagram elements.
 //
-//   site:<id> / device:<id> / cloud:<id>   items with a unique id
-//   site@<i> / device@<i> / cloud@<i>      items without an id, or whose id is duplicated
+//   area:<id> / device:<id> / cloud:<id>   items with a unique id
+//   area@<i> / device@<i> / cloud@<i>      items without an id, or whose id is duplicated
 //   link:<i>                               links[i]
 //   unknown:<device>/<interface>           the "?" at the far end of that interface
 //   unknown@<link>/<end>                   any other "?" (e.g. both ends unknown)
-//   <node key>#<interface>                 a port
+//   none:<device>/<interface>              the "×" (no connection) at the far end of that interface
+//   none@<link>/<end>                      any other "×"
+//   <node key>#<interface>                 a port (by interface id)
 import { isObject, items, str } from "./draft";
 
-export type NodeKind = "site" | "device" | "cloud";
+export type NodeKind = "area" | "device" | "cloud";
 
-const COLLECTION: Record<NodeKind, string> = { site: "sites", device: "devices", cloud: "clouds" };
+const COLLECTION: Record<NodeKind, string> = { area: "areas", device: "devices", cloud: "clouds" };
 
 /** Keys of the items of one collection, by index. */
 export function itemKeys(doc: unknown, kind: NodeKind): string[] {
@@ -34,11 +36,16 @@ export type EndpointRef =
   | { kind: "device"; device: string; interface: string }
   | { kind: "cloud"; cloud: string }
   | { kind: "unknown" }
+  | { kind: "none" }
   | { kind: "invalid" };
+
+/** Endpoints that stand for no device: drawn as a "?" or a "×" node of their own. */
+export type Placeholder = "unknown" | "none";
 
 export function readEndpoint(ep: unknown): EndpointRef {
   if (!isObject(ep)) return { kind: "invalid" };
   if (ep.unknown === true) return { kind: "unknown" };
+  if (ep.none === true) return { kind: "none" };
   const cloud = str(ep.cloud);
   if (cloud !== undefined) return { kind: "cloud", cloud };
   const device = str(ep.device);
@@ -47,40 +54,45 @@ export function readEndpoint(ep: unknown): EndpointRef {
   return { kind: "invalid" };
 }
 
-/** Keys of the "?" nodes: one per `{ unknown: true }` endpoint, as `"<link>/<end>" -> key`. */
-export function unknownKeys(doc: unknown): Map<string, string> {
-  const candidates: { at: string; key: string | undefined }[] = [];
+/**
+ * Keys of the "?" and "×" nodes: one per `{ unknown: true }` / `{ none: true }` endpoint, as
+ * `"<link>/<end>" -> key`.
+ */
+export function placeholderKeys(doc: unknown): Map<string, string> {
+  const candidates: { at: string; kind: Placeholder; key: string | undefined }[] = [];
   items(doc, "links").forEach((link, i) => {
     const eps = isObject(link) && Array.isArray(link.endpoints) ? link.endpoints : [];
     eps.forEach((ep, end) => {
-      if (readEndpoint(ep).kind !== "unknown") return;
+      const kind = readEndpoint(ep).kind;
+      if (kind !== "unknown" && kind !== "none") return;
       const other = readEndpoint(eps[1 - end]);
       candidates.push({
         at: `${i}/${end}`,
-        key: other.kind === "device" ? `unknown:${other.device}/${other.interface}` : undefined,
+        kind,
+        key: other.kind === "device" ? `${kind}:${other.device}/${other.interface}` : undefined,
       });
     });
   });
   const count = new Map<string, number>();
   for (const c of candidates) if (c.key) count.set(c.key, (count.get(c.key) ?? 0) + 1);
   return new Map(
-    candidates.map((c) => [c.at, c.key && count.get(c.key) === 1 ? c.key : `unknown@${c.at}`]),
+    candidates.map((c) => [c.at, c.key && count.get(c.key) === 1 ? c.key : `${c.kind}@${c.at}`]),
   );
 }
 
-const KIND_COLLECTION = { site: "sites", device: "devices", cloud: "clouds" } as const;
+const KIND_COLLECTION = { area: "areas", device: "devices", cloud: "clouds" } as const;
 
-/** Where a site / device / cloud / link key points in the document, if it still does. */
+/** Where an area / device / cloud / link key points in the document, if it still does. */
 export function resolveKey(
   doc: unknown,
   key: string,
-): { collection: "sites" | "devices" | "clouds" | "links"; index: number } | null {
+): { collection: "areas" | "devices" | "clouds" | "links"; index: number } | null {
   const link = /^link:(\d+)$/.exec(key);
   if (link) {
     const index = Number(link[1]);
     return index < items(doc, "links").length ? { collection: "links", index } : null;
   }
-  const m = /^(site|device|cloud)[:@]/.exec(key);
+  const m = /^(area|device|cloud)[:@]/.exec(key);
   if (!m) return null;
   const kind = m[1] as NodeKind;
   const index = itemKeys(doc, kind).indexOf(key);
