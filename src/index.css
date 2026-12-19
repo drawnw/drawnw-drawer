@@ -49,72 +49,77 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
+    /*
+     * Digital Agency dashboard palette, Light Blue
+     * (https://www.digital.go.jp/resources/dashboard-guidebook/color-palette/color-code#light-blue).
+     */
+    --background: #ffffff;
+    --foreground: #000000; /* Text (Black) */
+    --card: #ffffff;
+    --card-foreground: #000000;
+    --popover: #ffffff;
+    --popover-foreground: #000000;
+    --primary: #0055ad; /* Highlight, LightBlue 900 */
+    --primary-foreground: #ffffff; /* Text (White) */
+    --secondary: #f1f1f4; /* Control */
+    --secondary-foreground: #000000;
+    --muted: #f1f1f4; /* Control */
+    --muted-foreground: #626264; /* Label */
+    --accent: #f0f9ff; /* LightBlue 50 */
+    --accent-foreground: #00234b; /* LightBlue 1200 */
+    --destructive: #ce0000; /* Error */
+    --border: #cccccc; /* SolidGray 200 */
+    --input: #cccccc;
+    --ring: #008bf2; /* LightBlue 600 */
+    --chart-1: #0055ad;
+    --chart-2: #008bf2;
+    --chart-3: #57b8ff;
+    --chart-4: #c0e4ff;
+    --chart-5: #d2a400;
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar: #f8f8fb; /* Standard */
+    --sidebar-foreground: #000000;
+    --sidebar-primary: #0055ad;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #f0f9ff;
+    --sidebar-accent-foreground: #00234b;
+    --sidebar-border: #cccccc;
+    --sidebar-ring: #008bf2;
 }
 
+/* The palette has no dark colours: the same palette's steps, light on dark. */
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: #1a1a1a; /* SolidGray 900 */
+    --foreground: #ffffff;
+    --card: #333333; /* SolidGray 800 */
+    --card-foreground: #ffffff;
+    --popover: #333333;
+    --popover-foreground: #ffffff;
+    --primary: #57b8ff; /* LightBlue 400 */
+    --primary-foreground: #00234b;
+    --secondary: #333333;
+    --secondary-foreground: #ffffff;
+    --muted: #333333;
+    --muted-foreground: #cccccc; /* SolidGray 200 */
+    --accent: #00234b; /* LightBlue 1200 */
+    --accent-foreground: #c0e4ff;
+    --destructive: #ff7171; /* Red 400 */
+    --border: #4d4d4d; /* SolidGray 700 */
+    --input: #4d4d4d;
+    --ring: #57b8ff;
+    --chart-1: #c0e4ff;
+    --chart-2: #57b8ff;
+    --chart-3: #008bf2;
+    --chart-4: #0055ad;
+    --chart-5: #ffc700;
+    --sidebar: #1a1a1a;
+    --sidebar-foreground: #ffffff;
+    --sidebar-primary: #57b8ff;
+    --sidebar-primary-foreground: #00234b;
+    --sidebar-accent: #00234b;
+    --sidebar-accent-foreground: #c0e4ff;
+    --sidebar-border: #4d4d4d;
+    --sidebar-ring: #57b8ff;
 }
 
 @layer base {
@@ -130,22 +135,22 @@
 }
 /* Diagram colours (icons take their colours from CSS variables). */
 :root {
-  --node-fill: oklch(0.98 0 0);
-  --node-stroke: oklch(0.45 0.02 250);
-  --node-text: oklch(0.25 0.02 250);
-  --area-fill: oklch(0.97 0.01 250 / 0.6);
-  --area-stroke: oklch(0.7 0.03 250);
-  --area-stroke-muted: oklch(0.8 0 0);
-  --edge: oklch(0.45 0.02 250);
+  --node-fill: #ffffff;
+  --node-stroke: #00234b; /* LightBlue 1200 */
+  --node-text: #000000;
+  --area-fill: #f0f9ff; /* LightBlue 50 */
+  --area-stroke: #57b8ff; /* LightBlue 400 */
+  --area-stroke-muted: #cccccc; /* SolidGray 200 */
+  --edge: #333333; /* SolidGray 800 */
 }
 .dark {
-  --node-fill: oklch(0.27 0.01 250);
-  --node-stroke: oklch(0.75 0.02 250);
-  --node-text: oklch(0.92 0.01 250);
-  --area-fill: oklch(0.24 0.01 250 / 0.6);
-  --area-stroke: oklch(0.5 0.03 250);
-  --area-stroke-muted: oklch(0.4 0 0);
-  --edge: oklch(0.75 0.02 250);
+  --node-fill: #333333;
+  --node-stroke: #c0e4ff; /* LightBlue 200 */
+  --node-text: #ffffff;
+  --area-fill: rgb(0 35 75 / 0.6); /* LightBlue 1200 */
+  --area-stroke: #0055ad; /* LightBlue 900 */
+  --area-stroke-muted: #4d4d4d;
+  --edge: #cccccc;
 }
 /* Sizes in rem / em: they follow the text size. */
 .react-flow .port {
@@ -197,8 +202,12 @@
 
 /* Diagnostics: red for errors, yellow for warnings. */
 :root {
-  --diag-error: oklch(0.58 0.22 27);
-  --diag-warning: oklch(0.75 0.16 75);
+  --diag-error: #ce0000; /* Error */
+  --diag-warning: #d2a400; /* Yellow 600 */
+}
+.dark {
+  --diag-error: #ff7171; /* Red 400 */
+  --diag-warning: #ffc700; /* Yellow 400 */
 }
 .react-flow__node.diag-error > div {
   outline: 0.1875rem solid var(--diag-error);

@@ -22,8 +22,21 @@ export function segmentIds(doc: unknown): { index: number; id?: string; label: s
   });
 }
 
-const HUES = [250, 150, 30, 310, 90, 200, 0, 60];
+/**
+ * The 600 step of each hue of the Digital Agency dashboard palette, Light Blue first (the
+ * segments need hues told apart). Red, close to the error colour, comes late.
+ */
+const COLORS = [
+  "#008bf2", // LightBlue 600
+  "#fb5b01", // Orange 600
+  "#259d63", // Green 600
+  "#d2a400", // Yellow 600
+  "#3460fb", // Blue 600
+  "#00a3bf", // Cyan 600
+  "#fe3939", // Red 600
+  "#666666", // SolidGray 600
+];
 
 export function segmentColor(index: number): string {
-  return `oklch(0.7 0.14 ${HUES[index % HUES.length]})`;
+  return COLORS[index % COLORS.length]!;
 }
