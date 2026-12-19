@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`toYaml layout > restores the conventional key order and writes endpoints inline 1`] = `
-"drawnw: "0.2"
+"drawnw: "0.2.1"
 network:
   id: sample
   name: サンプル社ネットワーク

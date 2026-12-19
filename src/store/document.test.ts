@@ -7,8 +7,8 @@ import { isUnchanged, redo, undo, useDocumentStore } from "./document";
 const store = () => useDocumentStore.getState();
 const history = () => useDocumentStore.temporal.getState();
 
-const loaded = { drawnw: "0.2", network: { id: "n" } };
-const source = { name: "n", text: '# c\ndrawnw: "0.2"\nnetwork: { id: n }\n', value: loaded, hasComments: true };
+const loaded = { drawnw: "0.2.1", network: { id: "n" } };
+const source = { name: "n", text: '# c\ndrawnw: "0.2.1"\nnetwork: { id: n }\n', value: loaded, hasComments: true };
 
 beforeEach(() => store().reset(loaded, source));
 

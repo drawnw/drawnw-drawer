@@ -4,5 +4,5 @@ import { expect, it } from "vitest";
 
 it("loads @drawnw/core", () => {
   expect(version()).toMatch(/^\d+\.\d+\.\d+$/);
-  expect(check('drawnw: "0.2"\nnetwork: { id: t }\n').ok).toBe(true);
+  expect(check('drawnw: "0.2.1"\nnetwork: { id: t }\n').ok).toBe(true);
 });

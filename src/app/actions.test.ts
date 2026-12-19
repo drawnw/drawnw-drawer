@@ -9,7 +9,7 @@ const ui = () => useUiStore.getState();
 const graph = () => toGraph(doc(), ui().loosePlaceholders);
 
 beforeEach(() => {
-  useDocumentStore.getState().reset({ drawnw: "0.2", network: { id: "n" } }, null);
+  useDocumentStore.getState().reset({ drawnw: "0.2.1", network: { id: "n" } }, null);
   useUiStore.setState({ loosePlaceholders: [], selected: null, linkType: "cable", notice: null });
 });
 
