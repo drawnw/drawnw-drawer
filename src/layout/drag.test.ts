@@ -56,6 +56,15 @@ describe("dropNode", () => {
     });
   });
 
+  it("marks the place with a vertical bar on a row, a horizontal one for a new row", () => {
+    // Between r (x 20..116) and s (x 160..256) on the first row (y 260..332).
+    expect(drop("device:t", 140, 296).marker).toEqual({ frame: "area:a", x: 136, y: 260, width: 4, height: 72 });
+    // As wide as the others and the dropped node (s at x 152..248: 20..248), between the rows
+    // (r bottom 332, t top 380); then below the last row.
+    expect(drop("device:s", 200, 356).marker).toEqual({ frame: "area:a", x: 20, y: 354, width: 228, height: 4 });
+    expect(drop("device:r", 60, 480).marker).toEqual({ frame: "area:a", x: 12, y: 462, width: 244, height: 4 });
+  });
+
   it("moves a device to another area", () => {
     const r = drop("device:t", 650, 296);
     expect(applyOps(doc, r.ops)).toMatchObject({ devices: [{}, {}, { id: "t", area: "b" }, {}] });

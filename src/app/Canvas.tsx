@@ -178,8 +178,8 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
           <ViewportPortal>
             <div
               data-testid="drop-marker"
-              className="pointer-events-none absolute w-1 rounded bg-ring"
-              style={{ transform: `translate(${marker.x - 2}px, ${marker.y}px)`, height: marker.height }}
+              className="pointer-events-none absolute rounded bg-ring"
+              style={{ transform: `translate(${marker.x}px, ${marker.y}px)`, width: marker.width, height: marker.height }}
             />
           </ViewportPortal>
         )}

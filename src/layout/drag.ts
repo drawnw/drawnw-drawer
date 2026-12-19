@@ -18,11 +18,21 @@ export interface Point {
 export interface DropResult {
   hints: LayoutHints;
   ops: DocOp[];
-  /** Where the node will go, for the drop indicator (absolute). */
-  marker: { frame: string | null; x: number; y: number; height: number };
+  /**
+   * Where the node will go, for the drop indicator: a vertical bar between the nodes on a row, or a
+   * horizontal one between rows for a new row (absolute, the bar's own box).
+   */
+  marker: { frame: string | null } & Box;
 }
 
 const centre = (b: Box): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+
+/** Thickness of the drop indicator. */
+export const BAR = 4;
+/** Gap between the indicator and the nodes beside it. */
+const GAP = 12;
+
+const vertical = (x: number, y: number, height: number): Box => ({ x: x - BAR / 2, y, width: BAR, height });
 
 /** Groups boxes into rows by their centre y, top to bottom, each row left to right. */
 function rows(boxes: { key: string; box: Box }[]): { key: string; box: Box }[][] {
@@ -43,9 +53,11 @@ function rows(boxes: { key: string; box: Box }[]): { key: string; box: Box }[][]
 function arrange(members: { key: string; box: Box }[], key: string, size: Box, point: Point) {
   const rs = rows(members);
   let row = rs.findIndex((r) => Math.abs(centre(r[0]!.box).y - point.y) <= size.height / 2);
+  let between: Box | undefined;
   if (row < 0) {
     // A new row, between the rows above and below the point.
     row = rs.filter((r) => centre(r[0]!.box).y < point.y).length;
+    between = newRow(rs[row - 1], rs[row], members, size, point);
     rs.splice(row, 0, []);
   }
   const target = rs[row]!;
@@ -58,12 +70,33 @@ function arrange(members: { key: string; box: Box }[], key: string, size: Box, p
   rs.forEach((r, layer) => {
     for (const m of r) nodes[m.key] = { order: order++, layer };
   });
+  if (between) return { nodes, marker: between };
   // Marker: a vertical bar between the neighbours on the target row.
   const left = target[index - 1]?.box;
   const right = target[index + 1]?.box;
-  const x = left && right ? (left.x + left.width + right.x) / 2 : left ? left.x + left.width + 12 : right ? right.x - 12 : point.x;
+  const x = left && right ? (left.x + left.width + right.x) / 2 : left ? left.x + left.width + GAP : right ? right.x - GAP : point.x;
   const y = (left ?? right)?.y ?? point.y - size.height / 2;
-  return { nodes, marker: { x, y, height: size.height } };
+  return { nodes, marker: vertical(x, y, size.height) };
+}
+
+/**
+ * A horizontal bar between the rows `above` and `below` (either may be missing), as wide as the
+ * nodes of the frame and the dropped node.
+ */
+function newRow(
+  above: { box: Box }[] | undefined,
+  below: { box: Box }[] | undefined,
+  members: { box: Box }[],
+  size: Box,
+  point: Point,
+): Box {
+  const bottom = above && Math.max(...above.map((m) => m.box.y + m.box.height));
+  const top = below && Math.min(...below.map((m) => m.box.y));
+  const y = bottom !== undefined && top !== undefined ? (bottom + top) / 2 : bottom !== undefined ? bottom + GAP : top !== undefined ? top - GAP : point.y;
+  const boxes = [...members.map((m) => m.box), { ...size, x: point.x - size.width / 2 }];
+  const x = Math.min(...boxes.map((b) => b.x));
+  const right = Math.max(...boxes.map((b) => b.x + b.width));
+  return { x, y: y - BAR / 2, width: right - x, height: BAR };
 }
 
 /** The innermost frame at `point` (absolute), or null outside every frame. */
@@ -176,5 +209,5 @@ function dropArea(
   const right = others[index]?.box;
   const x = left ? left.x + left.width + 20 : right ? right.x - 20 : point.x;
   const y = (left ?? right)?.y ?? box.y;
-  return { hints: { ...hints, areas }, ops, marker: { frame: parent ?? null, x, y, height: (left ?? right ?? box).height } };
+  return { hints: { ...hints, areas }, ops, marker: { frame: parent ?? null, ...vertical(x, y, (left ?? right ?? box).height) } };
 }

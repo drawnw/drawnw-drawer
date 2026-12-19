@@ -13,7 +13,7 @@ async function settledBox(page: Page, key: string) {
   }
 }
 
-/** Drags a node by its body (not the grip) so that its centre ends at (x, y). */
+/** Drags a node by its body (not the grip) so that its centre ends at (x, y). Returns the drop marker's box. */
 async function dragNode(page: Page, key: string, to: { x: number; y: number }) {
   const box = await settledBox(page, key);
   const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -21,7 +21,9 @@ async function dragNode(page: Page, key: string, to: { x: number; y: number }) {
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 15 });
   await expect(page.getByTestId("drop-marker")).toBeVisible();
+  const marker = (await page.getByTestId("drop-marker").boundingBox())!;
   await page.mouse.up();
+  return marker;
 }
 
 async function setup(page: Page, areas: number) {
@@ -40,7 +42,10 @@ test("dragging a device sideways changes its order, not the YAML", async ({ page
   const r1 = await settledBox(page, "device:router-1");
   expect((await settledBox(page, "device:router-2")).x).toBeGreaterThan(r1.x);
 
-  await dragNode(page, "device:router-2", { x: r1.x - 30, y: r1.y + r1.height / 2 });
+  // A place on the row is marked by a vertical bar left of router-1.
+  const marker = await dragNode(page, "device:router-2", { x: r1.x - 30, y: r1.y + r1.height / 2 });
+  expect(marker.height).toBeGreaterThan(marker.width);
+  expect(marker.x).toBeLessThan(r1.x);
   await expect.poll(async () => (await settledBox(page, "device:router-2")).x).toBeLessThan((await settledBox(page, "device:router-1")).x);
   expect(await yaml(page)).toBe(before);
 });
@@ -48,7 +53,10 @@ test("dragging a device sideways changes its order, not the YAML", async ({ page
 test("dragging a device below the others puts it on a new layer", async ({ page }) => {
   await setup(page, 1);
   const r1 = await settledBox(page, "device:router-1");
-  await dragNode(page, "device:router-2", { x: r1.x + r1.width / 2, y: r1.y + r1.height * 2.5 });
+  // A new row is marked by a horizontal bar below router-1.
+  const marker = await dragNode(page, "device:router-2", { x: r1.x + r1.width / 2, y: r1.y + r1.height * 2.5 });
+  expect(marker.width).toBeGreaterThan(marker.height);
+  expect(marker.y).toBeGreaterThan(r1.y + r1.height);
   await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan(r1.y + r1.height);
 });
 
