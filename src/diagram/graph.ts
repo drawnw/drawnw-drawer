@@ -20,7 +20,19 @@ export interface AreaFrame {
 }
 
 export type GraphNode =
-  | { kind: "device"; key: string; index: number; id?: string; role?: string; label: string; parent: string; ports: string[] }
+  | {
+      kind: "device";
+      key: string;
+      index: number;
+      id?: string;
+      role?: string;
+      label: string;
+      parent: string;
+      /** Interface ids with a link (the handles). */
+      ports: string[];
+      /** What each port is labelled with: the interface's `name`, else its id. */
+      portLabels: Record<string, string>;
+    }
   | { kind: "cloud"; key: string; index: number; id?: string; label: string; cloudKind?: string }
   /**
    * "?" and "×" (no connection): one per `{ unknown: true }` / `{ none: true }`
@@ -118,6 +130,16 @@ function areaFrames(doc: unknown): AreaFrame[] {
   return out;
 }
 
+/** A device's interface names by id (the first interface with the id, as for U-2). */
+function namesOf(device: unknown): Map<string, string | undefined> {
+  const out = new Map<string, string | undefined>();
+  for (const f of isObject(device) && Array.isArray(device.interfaces) ? device.interfaces : []) {
+    const id = isObject(f) ? str(f.id) : undefined;
+    if (id !== undefined && !out.has(id)) out.set(id, str((f as Record<string, unknown>).name));
+  }
+  return out;
+}
+
 export function toGraph(doc: unknown, loosePlaceholders: readonly string[] = []): Graph {
   const areas = areaFrames(doc);
   const areaById = new Map<string, string>();
@@ -138,8 +160,10 @@ export function toGraph(doc: unknown, loosePlaceholders: readonly string[] = [])
       label: str(o.name) ?? id ?? `(devices[${i}])`,
       parent: (area !== undefined && areaById.get(area)) || UNASSIGNED,
       ports: [] as string[],
+      portLabels: {} as Record<string, string>,
     };
   });
+  const interfaceNames = items(doc, "devices").map(namesOf);
   const deviceById = new Map<string, (typeof devices)[number]>();
   for (const d of devices) if (d.id !== undefined && !deviceById.has(d.id)) deviceById.set(d.id, d);
 
@@ -169,7 +193,10 @@ export function toGraph(doc: unknown, loosePlaceholders: readonly string[] = [])
       if (ref.kind === "device") {
         const d = deviceById.get(ref.device);
         if (d) {
-          if (!d.ports.includes(ref.interface)) d.ports.push(ref.interface);
+          if (!d.ports.includes(ref.interface)) {
+            d.ports.push(ref.interface);
+            d.portLabels[ref.interface] = interfaceNames[d.index]!.get(ref.interface) ?? ref.interface;
+          }
           return { node: d.key, port: ref.interface };
         }
       } else if (ref.kind === "cloud") {

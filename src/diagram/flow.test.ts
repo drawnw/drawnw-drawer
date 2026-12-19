@@ -31,6 +31,15 @@ describe("toFlow", () => {
     expect(edges[1]).toMatchObject({ source: "device:r", sourceHandle: "p:wan", target: "cloud:c", targetHandle: "s:bottom" });
   });
 
+  it("labels a port by its interface's name, keeping the id as the handle", () => {
+    const named = { ...doc, devices: [{ ...doc.devices[0], interfaces: [{ id: "wan", name: "GigabitEthernet0/0" }] }, doc.devices[1]] };
+    const { nodes, edges } = toFlow(toGraph(named), pos);
+    expect(nodes.find((n) => n.id === "device:r")!.data).toMatchObject({
+      ports: [{ name: "e0", label: "e0" }, { name: "wan", label: "GigabitEthernet0/0" }],
+    });
+    expect(edges[1]).toMatchObject({ sourceHandle: "p:wan" });
+  });
+
   it("leaves out nodes that are not laid out yet", () => {
     expect(toFlow(toGraph(doc), new Map()).nodes).toEqual([]);
   });

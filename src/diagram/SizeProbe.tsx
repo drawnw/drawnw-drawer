@@ -55,7 +55,8 @@ export function SizeProbe({
     <div ref={root} aria-hidden className="pointer-events-none invisible fixed top-0 left-0 overflow-hidden">
       {graph.nodes.map((n) => {
         if (n.kind !== "device") return null;
-        const on = (side: (typeof SIDES)[number]) => n.ports.filter((p) => (sides.get(`${n.key}#${p}`) ?? "bottom") === side);
+        const on = (side: (typeof SIDES)[number]) =>
+          n.ports.filter((p) => (sides.get(`${n.key}#${p}`) ?? "bottom") === side).map((p) => ({ name: p, label: n.portLabels[p] ?? p }));
         return (
           <div key={n.key} data-probe={n.key} className="absolute">
             <div data-part="body" className={`w-max ${BODY_CLASS}`}>
@@ -63,7 +64,7 @@ export function SizeProbe({
             </div>
             {SIDES.map((side) => (
               <div key={side} data-part={side} className={side === "top" || side === "bottom" ? "flex w-max" : "flex w-max flex-col"}>
-                <PortNames side={side} names={on(side)} />
+                <PortNames side={side} ports={on(side)} />
               </div>
             ))}
           </div>

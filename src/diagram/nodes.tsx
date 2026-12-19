@@ -117,11 +117,22 @@ const NAME_CLASS: Record<Side, string> = {
   right: "pl-[0.375em] pt-[0.375em] pb-[0.25em]",
 };
 
-/** The names along one side, each with its port (none in the size probe). */
-export function PortNames({ side, names, port }: { side: Side; names: string[]; port?: (name: string) => React.ReactNode }) {
-  return names.map((name) => (
+/**
+ * The names along one side, each with its port (none in the size probe). `name` is the interface
+ * id, `label` the text shown.
+ */
+export function PortNames({
+  side,
+  ports,
+  port,
+}: {
+  side: Side;
+  ports: { name: string; label: string }[];
+  port?: (name: string) => React.ReactNode;
+}) {
+  return ports.map(({ name, label }) => (
     <div key={name} className={cn("port-label relative whitespace-nowrap text-[0.625rem] leading-none text-muted-foreground", NAME_CLASS[side])}>
-      {name}
+      {label}
       {port?.(name)}
     </div>
   ));
@@ -144,13 +155,13 @@ export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
         <DeviceBody role={data.role} label={data.label} />
       </div>
       {SIDES.map((side) => {
-        const names = data.ports.filter((p) => p.side === side).map((p) => p.name);
-        if (names.length === 0) return null;
+        const ports = data.ports.filter((p) => p.side === side);
+        if (ports.length === 0) return null;
         return (
           <div key={side} className={cn("pointer-events-none absolute", SIDE_CLASS[side])}>
             <PortNames
               side={side}
-              names={names}
+              ports={ports}
               port={(name) => (
                 <Port
                   id={portHandle(name)}

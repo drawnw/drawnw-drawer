@@ -79,7 +79,13 @@ test("place an area and two devices, connect them, and change an interface id", 
     ].join("\n"),
   );
   await expect(page.getByTestId("status")).toContainText("エラー 0 件");
+  // The port is labelled by the interface's name once it has one.
+  await expect(node(page, "device:router-1").locator(".port-label")).toHaveText("ge0");
   await node(page, "device:router-1").click();
+  await page.getByTestId("prop-if-name-0").fill("GigabitEthernet0/0");
+  await page.getByTestId("prop-if-name-0").press("Enter");
+  await expect(node(page, "device:router-1").locator(".port-label")).toHaveText("GigabitEthernet0/0");
+  expect(await yaml(page)).toContain("      - id: ge0\n        name: GigabitEthernet0/0\n");
   await page.screenshot({ path: "test-results/edit.png" });
 });
 

@@ -56,8 +56,29 @@ describe("toGraph: endpoints", () => {
       links: [{ type: "cable", endpoints: [{ device: "r", interface: "ge0" }, { none: true }] }],
     });
     expect(g.nodes.find((n) => n.key === "none:r/ge0")).toMatchObject({ kind: "none", link: 0, end: 1, parent: "area:a" });
-    expect(g.nodes.find((n) => n.key === "device:r")).toMatchObject({ ports: ["ge0"] });
+    expect(g.nodes.find((n) => n.key === "device:r")).toMatchObject({ ports: ["ge0"], portLabels: { ge0: "GigabitEthernet0" } });
     expect(g.edges[0]).toMatchObject({ source: "device:r", target: "none:r/ge0", sourcePort: "ge0" });
+  });
+
+  it("labels ports by the interface name, else by id (the first interface with the id)", () => {
+    const g = toGraph({
+      devices: [
+        {
+          id: "r",
+          interfaces: [{ id: "ge0", name: "GigabitEthernet0" }, { id: "ge1" }, { id: "ge0", name: "dup" }, { id: "ge2", name: "" }],
+        },
+      ],
+      links: [
+        { endpoints: [{ device: "r", interface: "ge0" }, { unknown: true }] },
+        { endpoints: [{ device: "r", interface: "ge1" }, { unknown: true }] },
+        { endpoints: [{ device: "r", interface: "ge2" }, { unknown: true }] },
+        { endpoints: [{ device: "r", interface: "undeclared" }, { unknown: true }] },
+      ],
+    });
+    expect(g.nodes.find((n) => n.key === "device:r")).toMatchObject({
+      ports: ["ge0", "ge1", "ge2", "undeclared"],
+      portLabels: { ge0: "GigabitEthernet0", ge1: "ge1", ge2: "ge2", undeclared: "undeclared" },
+    });
   });
 
   it("shows loose ? and × from the parts list", () => {

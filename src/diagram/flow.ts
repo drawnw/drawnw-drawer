@@ -13,7 +13,8 @@ export interface AreaData extends Record<string, unknown> {
 export interface DeviceData extends Record<string, unknown> {
   label: string;
   role?: string;
-  ports: { name: string; side: Side; severity?: Severity }[];
+  /** `name` is the interface id (the handle), `label` what is shown. */
+  ports: { name: string; label: string; side: Side; severity?: Severity }[];
 }
 export interface CloudData extends Record<string, unknown> {
   label: string;
@@ -140,6 +141,7 @@ export function toFlow(
           type: "device",
           data: { label: n.label, role: n.role, ports: sortedPorts(n.key, n.ports).map(({ name, side }) => ({
             name,
+            label: n.portLabels[name] ?? name,
             side,
             severity: marks.ports.get(`${n.key}#${name}`),
           })),
