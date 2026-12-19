@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toGraph } from "@/diagram/graph";
-import { applyOps } from "@/model/docop";
-import { dropNode } from "./drag";
+import { applyOps, type DocOp } from "@/model/docop";
+import { dropNode, type Point } from "./drag";
 import type { Box } from "./elk";
 import { emptyHints } from "./hints";
 
@@ -72,8 +72,11 @@ describe("dropNode", () => {
   });
 
   it("reorders area frames", () => {
-    expect(drop("area:b", 10, 300).hints.areas).toEqual(["b", "a"]);
-    expect(drop("area:a", 900, 300).hints.areas).toEqual(["b", "a"]);
+    // Left edges at x = -50 / 900, the pointer outside every frame.
+    const areas = (key: string, x: number) => dropNode(doc, graph, positions, emptyHints(), key, { x, y: 300 }, { x, y: 100 })!;
+    expect(areas("area:b", -50).hints.areas).toEqual(["b", "a"]);
+    expect(areas("area:b", -50).ops).toEqual([]);
+    expect(areas("area:a", 900).hints.areas).toEqual(["b", "a"]);
   });
 
   it("reorders clouds", () => {
@@ -106,9 +109,69 @@ describe("dropNode", () => {
       ["area:a2", box(300, 100, 200, 200)],
       ["area:b", box(700, 0, 200, 200)],
     ]);
-    const r = dropNode(d, toGraph(d), pos, { areas: ["b", "a"], nodes: {} }, "area:a2", { x: 0, y: 150 })!;
+    const r = dropNode(d, toGraph(d), pos, { areas: ["b", "a"], nodes: {} }, "area:a2", { x: 0, y: 150 }, { x: 10, y: 50 })!;
     expect(r.ops).toEqual([]);
     expect(r.hints.areas).toEqual(["b", "a", "a2", "a1"]);
+  });
+
+  describe("moving an area into another frame", () => {
+    // a holds a1 (which holds a11) and a2; b is to the right and holds b1.
+    const d = {
+      areas: [
+        { id: "a" },
+        { id: "a1", parent: "a" },
+        { id: "a11", parent: "a1" },
+        { id: "a2", parent: "a" },
+        { id: "b" },
+        { id: "b1", parent: "b" },
+      ],
+      devices: [{ id: "x" }],
+    };
+    const g = toGraph(d);
+    const pos = new Map([
+      ["area:a", box(0, 0, 600, 400)],
+      ["area:a1", box(20, 40, 250, 300)],
+      ["area:a11", box(20, 40, 150, 150)],
+      ["area:a2", box(300, 40, 250, 300)],
+      ["area:b", box(700, 0, 600, 400)],
+      ["area:b1", box(300, 40, 250, 300)],
+      ["area:?", box(0, 500, 200, 200)],
+      ["device:x", box(20, 40)],
+    ]);
+    const move = (key: string, at: Point, pointer: Point, hints = emptyHints()) => dropNode(d, g, pos, hints, key, at, pointer)!;
+    const parentOf = (r: { ops: DocOp[] }, i: number) => (applyOps(d, r.ops) as typeof d).areas[i]!.parent;
+
+    it("sets the parent to the frame under the pointer, placed among its frames by the left edge", () => {
+      const r = move("area:a2", { x: 720, y: 200 }, { x: 750, y: 20 });
+      expect(parentOf(r, 3)).toBe("b");
+      expect(r.hints.areas).toEqual(["a2", "b1"]);
+      expect(r.marker.frame).toBe("area:b");
+    });
+
+    it("goes into the innermost frame", () => {
+      const r = move("area:b1", { x: 50, y: 100 }, { x: 60, y: 100 });
+      expect(parentOf(r, 5)).toBe("a11");
+      expect(r.hints.areas).toEqual(["b1"]);
+    });
+
+    it("removes the parent outside every frame, and in the unassigned frame", () => {
+      const out = move("area:a1", { x: -300, y: 200 }, { x: -280, y: 20 });
+      expect((applyOps(d, out.ops) as typeof d).areas[1]).toEqual({ id: "a1" });
+      expect(out.hints.areas).toEqual(["a1", "a", "b"]);
+      expect(out.marker.frame).toBeNull();
+      expect(parentOf(move("area:a1", { x: 20, y: 600 }, { x: 50, y: 600 }), 1)).toBeUndefined();
+    });
+
+    it("cannot go into itself or a frame inside it", () => {
+      // Over a11 (inside a1) and over a1's own place: a1 stays in a.
+      expect(move("area:a1", { x: 40, y: 100 }, { x: 60, y: 100 }).ops).toEqual([]);
+      expect(move("area:a1", { x: 40, y: 300 }, { x: 200, y: 300 }).ops).toEqual([]);
+    });
+
+    it("keeps the order of the frames it left", () => {
+      const r = move("area:a2", { x: 1250, y: 200 }, { x: 1250, y: 20 }, { areas: ["a2", "a1", "b1"], nodes: {} });
+      expect(r.hints.areas).toEqual(["a1", "b1", "a2"]);
+    });
   });
 
   it("does not move a ?", () => {

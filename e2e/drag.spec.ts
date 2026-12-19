@@ -97,3 +97,35 @@ test("a linked device dragged beside the other stays there, joined on the left a
   await expect(node(page, "device:router-2").locator('.react-flow__handle-left[data-handleid="p:if-1"]').first()).toBeAttached();
   await page.screenshot({ path: "test-results/side-by-side.png" });
 });
+
+test("dragging an area into another area changes its parent, and out of every area removes it", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-area").click();
+  await page.getByTestId("part-area").click();
+  await page.getByTestId("part-area").dragTo(node(page, "area:area-1"), { targetPosition: { x: 12, y: 48 } });
+  await expect(node(page, "area:area-3")).toBeVisible();
+  await expect.poll(() => yaml(page)).toContain("  - id: area-3\n    parent: area-1\n");
+
+  // Grabbed by its top left corner; the frame under the pointer takes it.
+  const grab = async (key: string, to: { x: number; y: number }) => {
+    const box = await settledBox(page, key);
+    await page.mouse.move(box.x + 8, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 15 });
+  };
+  const target = await settledBox(page, "area:area-2");
+  await grab("area:area-3", { x: target.x + target.width / 2, y: target.y + target.height / 2 });
+  await expect(page.getByTestId("drop-frame")).toBeVisible();
+  await page.screenshot({ path: "test-results/drop-frame.png" });
+  await page.mouse.up();
+  await expect.poll(() => yaml(page)).toContain("  - id: area-3\n    parent: area-2\n");
+  const outer = await settledBox(page, "area:area-2");
+  const inner = await settledBox(page, "area:area-3");
+  expect(inner.x).toBeGreaterThan(outer.x);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+
+  const pane = (await page.locator(".react-flow").boundingBox())!;
+  await grab("area:area-3", { x: pane.x + pane.width - 20, y: pane.y + pane.height - 20 });
+  await page.mouse.up();
+  await expect.poll(() => yaml(page)).not.toContain("parent:");
+});

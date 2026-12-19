@@ -89,7 +89,7 @@ function AreaProps({ index, area, value }: { index: number; area: Record<string,
     <Section title="エリア">
       <IdField collection="areas" index={index} value={area.id} />
       <TextField label="名前 (name)" value={area.name} onCommit={set(p("name"))} testId="prop-name" />
-      {/* Which frame the area is drawn in (frames are not dragged into each other). */}
+      {/* Which frame the area is drawn in (also changed by dragging the frame). */}
       <SelectField label="親エリア (parent)" value={area.parent} options={areaOptions(value, area.id)} onChange={set(p("parent"))} testId="prop-parent" />
       <TextField label="所在地 (location)" value={area.location} onCommit={set(p("location"))} />
       <TextField label="補足 (description)" value={area.description} onCommit={set(p("description"))} />

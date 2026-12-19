@@ -16,7 +16,7 @@ import { edgeTypes, nodeTypes } from "@/diagram/types";
 import type { FlowEdge, FlowNode } from "@/diagram/flow";
 import { openFiles } from "@/io/open";
 import { type DropResult, dropNode, frameAt } from "@/layout/drag";
-import type { Positions } from "@/layout/elk";
+import { absoluteBox, type Box, type Positions } from "@/layout/elk";
 import { SegmentRegions } from "@/diagram/SegmentRegions";
 import { Legend } from "@/panels/Legend";
 import { useDocumentStore } from "@/store/document";
@@ -25,11 +25,15 @@ import { useUiStore } from "@/store/ui";
 import { deleteSelected, drawLine, placePart } from "./actions";
 import { T } from "./text";
 
+/** Where the pointer is on the screen. */
+function clientPoint(event: MouseEvent | TouchEvent): { x: number; y: number } {
+  const touch = "changedTouches" in event ? event.changedTouches[0] : undefined;
+  return touch ? { x: touch.clientX, y: touch.clientY } : { x: (event as MouseEvent).clientX, y: (event as MouseEvent).clientY };
+}
+
 /** The node under the pointer, if any (lines end wherever they are dropped on a node). */
 function nodeAt(event: MouseEvent | TouchEvent): string | null {
-  const touch = "changedTouches" in event ? event.changedTouches[0] : undefined;
-  const x = touch ? touch.clientX : (event as MouseEvent).clientX;
-  const y = touch ? touch.clientY : (event as MouseEvent).clientY;
+  const { x, y } = clientPoint(event);
   for (const el of document.elementsFromPoint(x, y)) {
     const node = el.closest<HTMLElement>(".react-flow__node");
     // Area frames are not line ends.
@@ -85,6 +89,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
   // While dragging, the dragged node follows the pointer; the drop changes hints (and maybe the area).
   const [drag, setDrag] = useState<{ id: string; position: XYPosition } | null>(null);
   const [marker, setMarker] = useState<DropResult["marker"] | null>(null);
+  const [into, setInto] = useState<Box | null>(null);
   // The nodes are rebuilt from the document on every change. React Flow forgets a node's measured
   // size and handles when it is given a new object without `measured`, and then cannot start a line
   // from it until its size changes; so the measurements are kept here and passed back.
@@ -99,14 +104,20 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       })) as FlowNode[],
     [nodes, drag, editing, measured],
   );
-  const dropOf = (n: Node): DropResult | null => {
+  const dropOf = (event: MouseEvent | TouchEvent, n: Node): DropResult | null => {
     const abs = getInternalNode(n.id)?.internals.positionAbsolute;
     if (!abs) return null;
     const point = { x: abs.x + (n.width ?? 0) / 2, y: abs.y + (n.height ?? 0) / 2 };
     // Area frames are compared by their left edge, not their centre (they can be wide).
     const at = n.type === "area" ? { x: abs.x, y: point.y } : point;
     const { document, layout } = useDocumentStore.getState();
-    return dropNode(document, graph, positions, layout, n.id, at);
+    // An area frame goes into the frame under the pointer.
+    return dropNode(document, graph, positions, layout, n.id, at, screenToFlowPosition(clientPoint(event)));
+  };
+  const showDrop = (r: DropResult | null) => {
+    setMarker(r?.marker ?? null);
+    // The frame a device or an area moves into is outlined.
+    setInto(r && r.ops.length > 0 && r.marker.frame ? (absoluteBox(graph, positions, r.marker.frame) ?? null) : null);
   };
   const onNodesChange = (changes: NodeChangeset<FlowNode>) => {
     const sized = changes.getByType("dimensions").filter((c) => c.dimensions);
@@ -141,12 +152,12 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
-        onNodeDrag={(_, n) => setMarker(dropOf(n)?.marker ?? null)}
-        onNodeDragStop={(_, n) => {
-          const r = dropOf(n);
+        onNodeDrag={(event, n) => showDrop(dropOf(event, n))}
+        onNodeDragStop={(event, n) => {
+          const r = dropOf(event, n);
           if (r) useDocumentStore.getState().update(r.ops, r.hints);
           setDrag(null);
-          setMarker(null);
+          showDrop(null);
         }}
         nodesConnectable={editing}
         deleteKeyCode={null}
@@ -169,6 +180,15 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
               data-testid="drop-marker"
               className="pointer-events-none absolute w-1 rounded bg-ring"
               style={{ transform: `translate(${marker.x - 2}px, ${marker.y}px)`, height: marker.height }}
+            />
+          </ViewportPortal>
+        )}
+        {into && (
+          <ViewportPortal>
+            <div
+              data-testid="drop-frame"
+              className="pointer-events-none absolute rounded-lg outline-2 outline-dashed outline-ring"
+              style={{ transform: `translate(${into.x}px, ${into.y}px)`, width: into.width, height: into.height }}
             />
           </ViewportPortal>
         )}
