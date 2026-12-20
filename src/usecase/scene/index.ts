@@ -1,0 +1,46 @@
+// Drawing a view: the state -> what is drawn and where. Nothing here changes the
+// state. Two steps, as devices are measured in between: plan (rows and columns, port sides), then
+// place (coordinates, at the measured sizes).
+import { kindOf } from "@/kinds";
+import type { Elk } from "@/layout/frames";
+import { autoArrange } from "@/layout/arrange";
+import { toCoords } from "@/layout/coords";
+import { fromCoords, resolve, visible } from "@/placement";
+import type { Key } from "@/shared/board";
+import type { Cell, Sizes } from "@/shared/grid";
+import type { Plan, Scene } from "@/shared/scene";
+import type { View } from "@/shared/view";
+import { predictSides } from "./sides";
+
+/** A view's "?" / "×" not connected yet (store/session). */
+export interface LooseInput {
+  keys: readonly Key[];
+  areas: Readonly<Record<Key, string>>;
+  cells: Readonly<Record<Key, Cell>>;
+}
+
+export const NO_LOOSE: LooseInput = { keys: [], areas: {}, cells: {} };
+
+/** Rows and columns of everything a view draws; frames without cells are arranged by ELK (spec P-3). */
+export async function planOf(elk: Elk, facts: unknown, view: View, loose: LooseInput = NO_LOOSE): Promise<Plan> {
+  const kind = kindOf(view.kind) ?? kindOf("diagram")!;
+  const graph = kind.graph(facts, loose);
+  const board = kind.board(graph);
+  const { items, links } = visible(board, view.show);
+  const cells = [...view.cells, ...Object.entries(loose.cells).map(([key, cell]) => ({ key, cell }))];
+  const { grid, auto } = resolve(board, items, cells);
+  const arranged = fromCoords(board, auto, await autoArrange(elk, board, auto, items, links));
+  const full = { ...grid, ...arranged };
+  return { view: view.id, graph, board, items, links, grid: full, auto, sides: predictSides(graph, board, full, links) };
+}
+
+/** The plan placed: coordinates of everything drawn, at the measured sizes (`rem`: the px of 1rem). */
+export async function placeOf(elk: Elk, plan: Plan, sizes: Sizes, rem: number): Promise<Scene> {
+  const coords = await toCoords(elk, { board: plan.board, grid: plan.grid, drawn: plan.items, links: plan.links, sizes, rem });
+  return { ...plan, coords };
+}
+
+/** Both steps, at sizes in rem (for what is not shown, e.g. a view being saved). */
+export async function sceneOf(elk: Elk, facts: unknown, view: View, loose: LooseInput = NO_LOOSE): Promise<Scene> {
+  return placeOf(elk, await planOf(elk, facts, view, loose), {}, 16);
+}

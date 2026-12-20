@@ -58,3 +58,6 @@ export interface Graph {
   nodes: GraphNode[];
   edges: GraphEdge[];
 }
+
+/** A side of a node, where a port is. */
+export type Side = "top" | "bottom" | "left" | "right";

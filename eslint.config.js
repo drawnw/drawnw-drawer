@@ -20,7 +20,7 @@ function forbid(files, dirs, why) {
 }
 // The old layout code (layout/, diagram/, io/, store/, app/, panels/) is replaced later;
 // until then, only the new files in those directories are checked.
-const NEW_LAYOUT = ["src/layout/frames.ts", "src/layout/arrange.ts", "src/layout/coords.ts", "src/layout/layout.test.ts"];
+const NEW_LAYOUT = ["src/layout/frames.ts", "src/layout/arrange.ts", "src/layout/coords.ts", "src/layout/layout.test.ts", "src/layout/remote.ts", "src/layout/elkWorker.ts"];
 const NEW_STORE = ["src/store/workspace.ts", "src/store/session.ts", "src/store/workspace.test.ts"];
 
 export default defineConfig([
