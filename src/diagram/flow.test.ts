@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toGraph } from "./graph";
-import { toFlow } from "./flow";
+import { laneOf, toFlow } from "./flow";
 
 describe("toFlow", () => {
   const doc = {
@@ -85,5 +85,62 @@ describe("toFlow", () => {
     ]);
     const core = toFlow(toGraph(fan), p).nodes.find((n) => n.id === "device:core")!;
     expect(core.data).toMatchObject({ ports: [{ name: "ge2", side: "bottom" }, { name: "ge1", side: "bottom" }] });
+  });
+});
+
+describe("laneOf", () => {
+  const down = (key: string, from: number, to: number, y = 0, h = 100) => ({
+    key,
+    s: { side: "bottom" as const, x: from, y },
+    t: { side: "top" as const, x: to, y: y + h },
+  });
+
+  it("spreads lines whose horizontal parts would lie on each other, without crossing them", () => {
+    // From one node, ports at 0, 10, 20: two going right (to 200, 300), one going left.
+    const lanes = laneOf([down("a", 10, 200), down("b", 20, 300), down("c", 0, -100)]);
+    // Going right, the one starting further right turns higher (the other passes under its turn).
+    expect(lanes.get("b")!.offset).toBeLessThan(lanes.get("a")!.offset);
+    expect(lanes.get("a")).toMatchObject({ of: 2 });
+    // The one going left touches neither: alone, in the middle.
+    expect(lanes.get("c")).toEqual({ offset: 0, of: 1 });
+  });
+
+  it("counts a line going up like one going down", () => {
+    const up = { key: "u", s: { side: "top" as const, x: 300, y: 100 }, t: { side: "bottom" as const, x: 20, y: 0 } };
+    const lanes = laneOf([up, down("d", 10, 200)]);
+    expect(lanes.get("u")!.of).toBe(2);
+  });
+
+  it("gives no lane to lines between other rows, nearly in line, or not going down", () => {
+    const side = { key: "s", s: { side: "right" as const, x: 0, y: 50 }, t: { side: "left" as const, x: 200, y: 50 } };
+    const lanes = laneOf([down("a", 0, 200), down("b", 0, 200, 300), down("c", 100, 104), side]);
+    expect(lanes.get("a")).toEqual({ offset: 0, of: 1 });
+    expect(lanes.get("b")).toEqual({ offset: 0, of: 1 });
+    expect(lanes.has("c")).toBe(false);
+    expect(lanes.has("s")).toBe(false);
+  });
+});
+
+describe("toFlow lanes", () => {
+  it("puts lines from one device to two others below in two lanes", () => {
+    const doc = {
+      devices: [{ id: "c" }, { id: "s1" }, { id: "s2" }],
+      links: [
+        { type: "cable", endpoints: [{ device: "c", interface: "p1" }, { device: "s1", interface: "up" }] },
+        { type: "cable", endpoints: [{ device: "c", interface: "p2" }, { device: "s2", interface: "up" }] },
+      ],
+    };
+    const pos = new Map([
+      ["area:?", { x: 0, y: 0, width: 800, height: 600 }],
+      ["device:c", { x: 100, y: 40, width: 96, height: 84 }],
+      ["device:s1", { x: 300, y: 300, width: 96, height: 84 }],
+      ["device:s2", { x: 500, y: 300, width: 96, height: 84 }],
+    ]);
+    const { edges } = toFlow(toGraph(doc), pos);
+    // p2 (right of p1) goes further right: it turns higher.
+    expect(edges.map((e) => e.data?.lane)).toEqual([
+      { offset: 0.5, of: 2 },
+      { offset: -0.5, of: 2 },
+    ]);
   });
 });

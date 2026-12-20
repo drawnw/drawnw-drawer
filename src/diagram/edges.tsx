@@ -1,6 +1,6 @@
 // Links: cable = solid, wireless = dashed, carrier = thick.
-import { BaseEdge, EdgeLabelRenderer, type EdgeProps, getStraightPath } from "@xyflow/react";
-import type { FlowEdge } from "./flow";
+import { BaseEdge, EdgeLabelRenderer, type EdgeProps, getSmoothStepPath, getStraightPath, Position } from "@xyflow/react";
+import { type FlowEdge, STRAIGHT_PX } from "./flow";
 
 const STYLE: Record<string, React.CSSProperties> = {
   cable: { strokeWidth: 2 },
@@ -8,8 +8,51 @@ const STYLE: Record<string, React.CSSProperties> = {
   carrier: { strokeWidth: 5 },
 };
 
-export function Link({ sourceX, sourceY, targetX, targetY, data, selected }: EdgeProps<FlowEdge>) {
-  const [path, labelX, labelY] = getStraightPath({ sourceX, sourceY, targetX, targetY });
+/** The px of 1rem: corners and lanes are sized in rem, like the nodes. */
+const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+const isVertical = (p: Position) => p === Position.Top || p === Position.Bottom;
+
+/**
+ * Lines run vertically and horizontally, with rounded corners. Ends nearly in line are joined
+ * straight (no small step); lines sharing a stretch pass at different heights (their lanes).
+ */
+function linkPath(p: Pick<EdgeProps<FlowEdge>, "sourceX" | "sourceY" | "targetX" | "targetY" | "sourcePosition" | "targetPosition" | "data">) {
+  const { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition } = p;
+  const inLine =
+    (isVertical(sourcePosition) && isVertical(targetPosition) && Math.abs(sourceX - targetX) < STRAIGHT_PX) ||
+    (!isVertical(sourcePosition) && !isVertical(targetPosition) && Math.abs(sourceY - targetY) < STRAIGHT_PX);
+  if (inLine) return nearlyInLine(sourceX, sourceY, targetX, targetY, isVertical(sourcePosition), remPx());
+  const rem = remPx();
+  const lane = p.data?.lane;
+  // Lanes 0.5rem apart, closer when the rows are near.
+  const gap = lane ? Math.min(0.5 * rem, Math.abs(targetY - sourceY) / (lane.of + 1)) : 0;
+  const centerY = lane ? (sourceY + targetY) / 2 + lane.offset * gap : undefined;
+  return getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 0.5 * rem, centerY });
+}
+
+/**
+ * Ends nearly in line: straight along the line, with a gentle S halfway to make up the small step
+ * (corners would not fit in it). Returns the path and the middle, as the React Flow helpers do.
+ */
+function nearlyInLine(sx: number, sy: number, tx: number, ty: number, vertical: boolean, rem: number): [string, number, number] {
+  const mx = (sx + tx) / 2;
+  const my = (sy + ty) / 2;
+  if (vertical ? sx === tx : sy === ty) return getStraightPath({ sourceX: sx, sourceY: sy, targetX: tx, targetY: ty }).slice(0, 3) as [string, number, number];
+  // The S takes 1.5rem along the line, or what there is.
+  if (vertical) {
+    const h = Math.min(1.5 * rem, Math.abs(ty - sy)) / 2;
+    const d = Math.sign(ty - sy) || 1;
+    return [`M ${sx},${sy} L ${sx},${my - d * h} C ${sx},${my} ${tx},${my} ${tx},${my + d * h} L ${tx},${ty}`, mx, my];
+  }
+  const w = Math.min(1.5 * rem, Math.abs(tx - sx)) / 2;
+  const d = Math.sign(tx - sx) || 1;
+  return [`M ${sx},${sy} L ${mx - d * w},${sy} C ${mx},${sy} ${mx},${ty} ${mx + d * w},${ty} L ${tx},${ty}`, mx, my];
+}
+
+export function Link(props: EdgeProps<FlowEdge>) {
+  const { data, selected } = props;
+  const [path, labelX, labelY] = linkPath(props);
   const style = (data?.linkType !== undefined && STYLE[data.linkType]) || { strokeWidth: 2, strokeDasharray: "2 3" };
   const stroke = data?.severity ? `var(--diag-${data.severity})` : selected ? "var(--ring)" : "var(--edge)";
   return (

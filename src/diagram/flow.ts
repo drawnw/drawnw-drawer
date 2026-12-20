@@ -39,6 +39,12 @@ export interface LinkData extends Record<string, unknown> {
   linkType?: string;
   severity?: Severity;
   label?: string;
+  /**
+   * For a line going down (or up) with a horizontal part: its lane among the lines whose
+   * horizontal parts would overlap, as an offset from the middle (0 alone; -0.5 / 0.5 for two),
+   * and how many share them.
+   */
+  lane?: { offset: number; of: number };
 }
 export type FlowEdge = Edge<LinkData>;
 
@@ -163,6 +169,29 @@ export function toFlow(
     }
   }
 
+  /** Where an end of a line is, roughly: ports are spread evenly along their side. */
+  const endAt = (node: string, port: string | undefined, other: string): { side: Side; x: number; y: number } | undefined => {
+    const b = absoluteBox(graph, positions, node);
+    if (!b) return undefined;
+    const side = port !== undefined ? (portSides.get(`${node}#${port}`) ?? "bottom") : sideTowards(node, other);
+    let x = b.x + b.width / 2;
+    if (port !== undefined) {
+      const n = graph.nodes.find((g) => g.key === node);
+      const onSide = n?.kind === "device" ? sortedPorts(node, n.ports).filter((p) => p.side === side) : [];
+      const i = onSide.findIndex((p) => p.name === port);
+      if (i >= 0) x = b.x + (b.width * (i + 1)) / (onSide.length + 1);
+    }
+    const y = side === "top" ? b.y : side === "bottom" ? b.y + b.height : b.y + b.height / 2;
+    return { side, x, y };
+  };
+  const lanes = laneOf(
+    graph.edges.flatMap((e) => {
+      const s = endAt(e.source, e.sourcePort, e.target);
+      const t = endAt(e.target, e.targetPort, e.source);
+      return s && t ? [{ key: e.key, s, t }] : [];
+    }),
+  );
+
   const edges: FlowEdge[] = graph.edges.map((e) => ({
     id: e.key,
     source: e.source,
@@ -170,8 +199,58 @@ export function toFlow(
     sourceHandle: e.sourcePort !== undefined ? portHandle(e.sourcePort) : sideHandle(sideTowards(e.source, e.target)),
     targetHandle: e.targetPort !== undefined ? portHandle(e.targetPort) : sideHandle(sideTowards(e.target, e.source)),
     type: "link",
-    data: { linkType: e.type, severity: marks.elements.get(e.key), label: e.label },
+    data: { linkType: e.type, severity: marks.elements.get(e.key), label: e.label, lane: lanes.get(e.key) },
     selected: e.key === selected,
   }));
   return { nodes, edges };
+}
+
+/**
+ * Lines whose ends are closer than this (sideways) have no horizontal part, so take no lane: they
+ * are joined by a gentle S (two corners of 0.5rem would not fit in the step).
+ */
+export const STRAIGHT_PX = 16;
+
+/**
+ * Lanes for the horizontal parts of lines going down from the bottom of one node to the top of
+ * another (or up): drawn halfway down, lines would lie on each other where their spans overlap.
+ * Those are spread into lanes, ordered so that lines leaving one node do not cross: of the lines
+ * going right, the one starting further left turns lower (it passes under the others' turns), and
+ * the other way round for lines going left.
+ */
+export function laneOf(
+  lines: { key: string; s: { side: Side; x: number; y: number }; t: { side: Side; x: number; y: number } }[],
+): Map<string, { offset: number; of: number }> {
+  const vertical = (side: Side) => side === "top" || side === "bottom";
+  const runs = lines.flatMap(({ key, s, t }) => {
+    if (!vertical(s.side) || !vertical(t.side) || s.side === t.side) return [];
+    // From the upper end down.
+    const [a, b] = s.y <= t.y ? [s, t] : [t, s];
+    if (Math.abs(b.x - a.x) < STRAIGHT_PX) return [];
+    return [{ key, mid: (a.y + b.y) / 2, from: a.x, to: b.x }];
+  });
+  const out = new Map<string, { offset: number; of: number }>();
+  const done = new Set<string>();
+  const overlap = (p: (typeof runs)[number], q: (typeof runs)[number]) =>
+    Math.abs(p.mid - q.mid) < 1 && Math.min(p.from, p.to) < Math.max(q.from, q.to) && Math.min(q.from, q.to) < Math.max(p.from, p.to);
+  for (const first of runs) {
+    if (done.has(first.key)) continue;
+    // The lines whose horizontal parts would touch, directly or through others.
+    const group = [first];
+    done.add(first.key);
+    for (let i = 0; i < group.length; i++) {
+      for (const r of runs) {
+        if (!done.has(r.key) && overlap(group[i]!, r)) {
+          group.push(r);
+          done.add(r.key);
+        }
+      }
+    }
+    // Going right first, the one starting furthest right on top; then going left, the one
+    // starting furthest left on top.
+    const rank = (r: (typeof runs)[number]) => (r.to > r.from ? [0, -r.from] : [1, r.from]);
+    group.sort((p, q) => rank(p)[0]! - rank(q)[0]! || rank(p)[1]! - rank(q)[1]!);
+    group.forEach((r, i) => out.set(r.key, { offset: i - (group.length - 1) / 2, of: group.length }));
+  }
+  return out;
 }
