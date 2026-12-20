@@ -264,7 +264,10 @@ test("hovering a device picks out its lines and the devices they join", async ({
   await node(page, "device:router-1").hover();
   await expect(node(page, "device:router-2")).toHaveClass(/linked/);
   await expect(node(page, "device:router-3")).not.toHaveClass(/linked/);
+  // The area's border steps back, so it is not taken for a link.
+  await expect(node(page, "area:area-1")).toHaveClass(/dimmed/);
   // router-3 is selected but has no lines: nothing is picked out once the mouse leaves.
   await page.mouse.move(0, 0);
   await expect(node(page, "device:router-2")).not.toHaveClass(/linked/);
+  await expect(node(page, "area:area-1")).not.toHaveClass(/dimmed/);
 });

@@ -116,6 +116,8 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
         measured: measured.get(n.id),
         draggable: editing && draggable(n),
         ...(focus?.nodes.has(n.id) ? { className: cn(n.className, "linked") } : {}),
+        // Area frames step back too, so their blue border is not taken for a link.
+        ...(focus && n.type === "area" ? { className: cn(n.className, "dimmed") } : {}),
         ...(drag?.id === n.id ? { position: drag.position } : {}),
       })) as FlowNode[],
     [nodes, drag, editing, measured, focus],
