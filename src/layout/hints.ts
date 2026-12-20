@@ -16,6 +16,26 @@ export function emptyHints(): LayoutHints {
   return { areas: [], nodes: {} };
 }
 
+/** Keys of the "?" / "×" placed from the parts list and not connected yet (graph.ts `looseKind`). */
+const isLooseKey = (key: string) => key.startsWith("loose:");
+
+/**
+ * Splits hints into those of the document (kept in the layout file and the history) and those of
+ * the loose "?" / "×", which are never saved.
+ */
+export function splitLooseHints(hints: LayoutHints): { document: LayoutHints; loose: Record<string, NodeHint> } {
+  const entries = Object.entries(hints.nodes);
+  return {
+    document: { ...hints, nodes: Object.fromEntries(entries.filter(([k]) => !isLooseKey(k))) },
+    loose: Object.fromEntries(entries.filter(([k]) => isLooseKey(k))),
+  };
+}
+
+/** The document's hints with those of the loose "?" / "×": what the layout uses. */
+export function withLooseHints(hints: LayoutHints, loose: Readonly<Record<string, NodeHint>>): LayoutHints {
+  return Object.keys(loose).length === 0 ? hints : { ...hints, nodes: { ...hints.nodes, ...loose } };
+}
+
 /**
  * The hints after an element's id changes from `oldId` to `newId` (areas, devices, clouds): hints
  * are kept by id, so they move to the new id. `unique` tells whether the new id names only this

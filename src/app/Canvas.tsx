@@ -22,7 +22,7 @@ import { Legend } from "@/panels/Legend";
 import { useDocumentStore } from "@/store/document";
 import { readPart } from "@/panels/partList";
 import { useUiStore } from "@/store/ui";
-import { deleteSelected, drawLine, placePart } from "./actions";
+import { applyDrop, currentHints, deleteSelected, drawLine, dropLoose, placePart } from "./actions";
 import { T } from "./text";
 
 /** Where the pointer is on the screen. */
@@ -51,8 +51,18 @@ function isTyping(target: EventTarget | null): boolean {
 /** Nodes that can be dragged: devices, clouds and area frames. */
 const DRAGGABLE = new Set(["device", "cloud", "area"]);
 
+/** Whether a node can be dragged: also a loose "?" / "×", lined up like a device. */
+function draggable(n: FlowNode): boolean {
+  if (n.type === "area") return !n.data.unassigned;
+  if (n.type === "unknown" || n.type === "none") return n.data.loose === true;
+  return DRAGGABLE.has(n.type ?? "");
+}
+
+/** The px of 1rem: the root font size, as the browser is set. */
+const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
 export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; edges: FlowEdge[]; graph: Graph; positions: Positions }) {
-  const { screenToFlowPosition, fitView, getInternalNode } = useReactFlow();
+  const { screenToFlowPosition, fitView, getInternalNode, getViewport, setCenter } = useReactFlow();
   const editing = useUiStore((s) => s.mode === "edit");
   const select = useUiStore((s) => s.select);
   const fitRequest = useUiStore((s) => s.fitRequest);
@@ -99,7 +109,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       nodes.map((n) => ({
         ...n,
         measured: measured.get(n.id),
-        draggable: editing && DRAGGABLE.has(n.type ?? "") && !(n.type === "area" && n.data.unassigned),
+        draggable: editing && draggable(n),
         ...(drag?.id === n.id ? { position: drag.position } : {}),
       })) as FlowNode[],
     [nodes, drag, editing, measured],
@@ -110,14 +120,13 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     const point = { x: abs.x + (n.width ?? 0) / 2, y: abs.y + (n.height ?? 0) / 2 };
     // Area frames are compared by their left edge, not their centre (they can be wide).
     const at = n.type === "area" ? { x: abs.x, y: point.y } : point;
-    const { document, layout } = useDocumentStore.getState();
     // An area frame goes into the frame under the pointer.
-    return dropNode(document, graph, positions, layout, n.id, at, screenToFlowPosition(clientPoint(event)));
+    return dropNode(useDocumentStore.getState().document, graph, positions, currentHints(), n.id, at, screenToFlowPosition(clientPoint(event)));
   };
   const showDrop = (r: DropResult | null) => {
     setMarker(r?.marker ?? null);
     // The frame a device or an area moves into is outlined.
-    setInto(r && r.ops.length > 0 && r.marker.frame ? (absoluteBox(graph, positions, r.marker.frame) ?? null) : null);
+    setInto(r && (r.ops.length > 0 || r.loose) && r.marker.frame ? (absoluteBox(graph, positions, r.marker.frame) ?? null) : null);
   };
   const onNodesChange = (changes: NodeChangeset<FlowNode>) => {
     const sized = changes.getByType("dimensions").filter((c) => c.dimensions);
@@ -139,13 +148,33 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     }
     const part = readPart(e.dataTransfer);
     if (!part || !editing) return;
+    const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    // A "?" / "×" goes in the frame and at the place in its rows where it is dropped.
+    if (part.kind === "unknown" || part.kind === "none") return dropLoose(part.kind, graph, positions, at, remPx());
     // A device or an area dropped inside an area frame (the innermost one) is in that area.
-    const frame = frameAt(graph, positions, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+    const frame = frameAt(graph, positions, at);
     placePart(part, frame !== null ? graph.areas.find((a) => a.key === frame)?.id : undefined);
   };
 
+  // A loose "?" / "×" just added (e.g. by a click, at the top level) is brought into view.
+  const selected = useUiStore((s) => s.selected);
+  const pane = useRef<HTMLDivElement>(null);
+  const revealed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!selected?.startsWith("loose:") || revealed.current.has(selected)) return;
+    const box = absoluteBox(graph, positions, selected);
+    const rect = pane.current?.getBoundingClientRect();
+    if (!box || !rect) return;
+    revealed.current.add(selected);
+    const { x, y, zoom } = getViewport();
+    const left = box.x * zoom + x;
+    const top = box.y * zoom + y;
+    const inView = left >= 0 && top >= 0 && left + box.width * zoom <= rect.width && top + box.height * zoom <= rect.height;
+    if (!inView) void setCenter(box.x + box.width / 2, box.y + box.height / 2, { zoom, duration: 200 });
+  }, [selected, graph, positions, getViewport, setCenter]);
+
   return (
-    <div className="relative min-h-0 flex-1" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} data-testid="canvas">
+    <div ref={pane} className="relative min-h-0 flex-1" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} data-testid="canvas">
       <ReactFlow
         nodes={shown}
         edges={edges}
@@ -155,7 +184,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
         onNodeDrag={(event, n) => showDrop(dropOf(event, n))}
         onNodeDragStop={(event, n) => {
           const r = dropOf(event, n);
-          if (r) useDocumentStore.getState().update(r.ops, r.hints);
+          if (r) applyDrop(r);
           setDrag(null);
           showDrop(null);
         }}

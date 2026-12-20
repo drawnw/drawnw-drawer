@@ -4,7 +4,7 @@
 // When a node is dropped in a frame, the rows (layers) and order of every node in that frame are
 // written as hints, as they are seen now. Otherwise ELK would put the nodes without a layer hint
 // on the top layer as soon as one node has one.
-import { containerOf, framesOf, type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
+import { containerOf, framesOf, type Graph, type GraphNode, isPlaceholder, UNASSIGNED } from "@/diagram/graph";
 import type { DocOp } from "@/model/docop";
 import { setField } from "@/model/ops";
 import { absoluteBox, type Box, type Positions } from "./elk";
@@ -19,11 +19,19 @@ export interface DropResult {
   hints: LayoutHints;
   ops: DocOp[];
   /**
+   * For a loose "?" / "×" (not saved): the area it is now in (undefined at the top), when it
+   * changes. Like a device, it goes in the frame it is dropped in.
+   */
+  loose?: { key: string; area: string | undefined };
+  /**
    * Where the node will go, for the drop indicator: a vertical bar between the nodes on a row, or a
    * horizontal one between rows for a new row (absolute, the bar's own box).
    */
   marker: { frame: string | null } & Box;
 }
+
+/** A "?" / "×" placed from the parts list and not connected yet. */
+const isLoose = (n: GraphNode) => isPlaceholder(n) && n.link < 0;
 
 const centre = (b: Box): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
@@ -129,6 +137,28 @@ export function dropNode(
   const box = positions.get(key);
   if (!node || !box) return null;
 
+  if (isLoose(node)) {
+    // In the frame at the point, among its devices; elsewhere at the top, among the clouds.
+    const hit = frameAt(graph, positions, point);
+    const frame = hit !== null && hit !== UNASSIGNED ? hit : undefined;
+    const area = frame !== undefined ? graph.areas.find((a) => a.key === frame)?.id : undefined;
+    if (frame !== undefined && area === undefined) return null;
+    const members = graph.nodes
+      .filter((n) => n.key !== key && (frame !== undefined ? n.kind === "device" || isLoose(n) : n.kind === "cloud" || isLoose(n)))
+      .filter((n) => containerOf(graph, n.key) === frame)
+      .flatMap((n) => {
+        const b = absoluteBox(graph, positions, n.key);
+        return b ? [{ key: n.key, box: b }] : [];
+      });
+    const { nodes, marker } = arrange(members, key, box, point);
+    return {
+      hints: { ...hints, nodes: { ...hints.nodes, ...nodes } },
+      ops: [],
+      ...(frame !== containerOf(graph, key) ? { loose: { key, area } } : {}),
+      marker: { frame: frame ?? null, ...marker },
+    };
+  }
+
   if (node.kind === "device") {
     const frame = frameAt(graph, positions, point) ?? node.parent;
     const ops: DocOp[] = [];
@@ -140,7 +170,8 @@ export function dropNode(
       else return null;
     }
     const members = graph.nodes
-      .filter((n): n is Extract<GraphNode, { kind: "device" }> => n.kind === "device" && n.parent === frame && n.key !== key)
+      // The loose "?" / "×" in the frame are lined up with its devices.
+      .filter((n) => (n.kind === "device" || isLoose(n)) && containerOf(graph, n.key) === frame && n.key !== key)
       .flatMap((n) => {
         const b = absoluteBox(graph, positions, n.key);
         return b ? [{ key: n.key, box: b }] : [];
@@ -151,7 +182,7 @@ export function dropNode(
 
   if (node.kind === "cloud") {
     const members = graph.nodes
-      .filter((n) => n.kind === "cloud" && n.key !== key)
+      .filter((n) => (n.kind === "cloud" || (isLoose(n) && containerOf(graph, n.key) === undefined)) && n.key !== key)
       .flatMap((n) => {
         const b = positions.get(n.key);
         return b ? [{ key: n.key, box: b }] : [];

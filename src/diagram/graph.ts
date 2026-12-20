@@ -140,7 +140,11 @@ function namesOf(device: unknown): Map<string, string | undefined> {
   return out;
 }
 
-export function toGraph(doc: unknown, loosePlaceholders: readonly string[] = []): Graph {
+/**
+ * `loosePlaceholders` are the "?" / "×" placed from the parts list and not connected yet (never
+ * saved); `looseAreas` the area each was put in (by id), drawn in that area's frame like a device.
+ */
+export function toGraph(doc: unknown, loosePlaceholders: readonly string[] = [], looseAreas: Readonly<Record<string, string>> = {}): Graph {
   const areas = areaFrames(doc);
   const areaById = new Map<string, string>();
   for (const a of [...areas].sort((x, y) => x.index - y.index)) if (a.id !== undefined && !areaById.has(a.id)) areaById.set(a.id, a.key);
@@ -227,6 +231,10 @@ export function toGraph(doc: unknown, loosePlaceholders: readonly string[] = [])
   if (devices.some((d) => d.parent === UNASSIGNED) || extra.some((n) => "parent" in n && n.parent === UNASSIGNED)) {
     areas.push({ key: UNASSIGNED, index: -1, label: "" });
   }
-  const loose: GraphNode[] = loosePlaceholders.map((key) => ({ kind: looseKind(key), key, link: -1, end: -1 }));
+  const loose: GraphNode[] = loosePlaceholders.map((key) => {
+    const area = looseAreas[key];
+    const parent = area !== undefined ? areaById.get(area) : undefined;
+    return { kind: looseKind(key), key, link: -1, end: -1, ...(parent ? { parent } : {}) };
+  });
   return { areas, nodes: [...devices, ...clouds, ...extra, ...loose], edges };
 }

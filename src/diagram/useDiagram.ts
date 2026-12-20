@@ -2,6 +2,7 @@
 import { createElement, useEffect, useMemo, useState } from "react";
 import { T } from "@/app/text";
 import { type Metrics, type Positions } from "@/layout/elk";
+import { withLooseHints } from "@/layout/hints";
 import { predictSides } from "@/layout/sides";
 import { layoutGraph } from "@/layout/client";
 import { useDocumentStore } from "@/store/document";
@@ -16,10 +17,14 @@ const EMPTY: Positions = new Map();
 
 export function useDiagram() {
   const document = useDocumentStore((s) => s.document);
-  const layout = useDocumentStore((s) => s.layout);
+  const saved = useDocumentStore((s) => s.layout);
   const loose = useUiStore((s) => s.loosePlaceholders);
+  const looseAreas = useUiStore((s) => s.looseAreas);
+  const looseHints = useUiStore((s) => s.looseHints);
   const selected = useUiStore((s) => s.selected);
-  const graph = useMemo(() => toGraph(document, loose), [document, loose]);
+  // Loose "?" / "×" are laid out like devices, with their own (unsaved) area and hints.
+  const graph = useMemo(() => toGraph(document, loose, looseAreas), [document, loose, looseAreas]);
+  const layout = useMemo(() => withLooseHints(saved, looseHints), [saved, looseHints]);
   const [laidOut, setLaidOut] = useState<{ graph: ReturnType<typeof toGraph>; positions: Positions } | null>(null);
 
   // Devices are measured with their port names (on the sides they will be on) before the layout.

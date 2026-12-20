@@ -183,6 +183,49 @@ describe("dropNode", () => {
     });
   });
 
+  describe("a loose ? / ×", () => {
+    // A ? in area a, right of t on the second row; a × at the top, right of the clouds.
+    const g = toGraph(doc, ["loose:unknown:1", "loose:none:2"], { "loose:unknown:1": "a" });
+    const pos = new Map([...positions, ["loose:unknown:1", box(160, 200, 40, 40)], ["loose:none:2", box(400, 12, 40, 40)]]);
+    const move = (key: string, x: number, y: number) => dropNode(doc, g, pos, emptyHints(), key, { x, y })!;
+
+    it("is lined up with the devices of its frame", () => {
+      // Left of r on the first row (absolute y 260..332).
+      const r = move("loose:unknown:1", 10, 296);
+      expect(r.ops).toEqual([]);
+      expect(r.loose).toBeUndefined();
+      expect(r.hints.nodes).toEqual({
+        "loose:unknown:1": { order: 0, layer: 0 },
+        "device:r": { order: 1, layer: 0 },
+        "device:s": { order: 2, layer: 0 },
+        "device:t": { order: 3, layer: 1 },
+      });
+    });
+
+    it("goes into the frame it is dropped in, or to the top outside every frame", () => {
+      const into = move("loose:none:2", 650, 296);
+      expect(into.loose).toEqual({ key: "loose:none:2", area: "b" });
+      expect(into.marker.frame).toBe("area:b");
+      expect(into.hints.nodes).toMatchObject({ "device:u": { layer: 0 }, "loose:none:2": { layer: 0 } });
+      // Out of a, at the top: lined up with the clouds and the other loose ones.
+      const out = move("loose:unknown:1", 600, 30);
+      expect(out.loose).toEqual({ key: "loose:unknown:1", area: undefined });
+      expect(out.marker.frame).toBeNull();
+      expect(out.hints.nodes).toEqual({
+        "cloud:c1": { order: 0, layer: 0 },
+        "cloud:c2": { order: 1, layer: 0 },
+        "loose:none:2": { order: 2, layer: 0 },
+        "loose:unknown:1": { order: 3, layer: 0 },
+      });
+    });
+
+    it("is kept in the rows when a device is dragged", () => {
+      expect(dropNode(doc, g, pos, emptyHints(), "device:t", { x: 300, y: 296 })!.hints.nodes).toMatchObject({
+        "loose:unknown:1": { layer: 1 },
+      });
+    });
+  });
+
   it("does not move a ?", () => {
     const d = { devices: [{ id: "r" }], links: [{ endpoints: [{ device: "r", interface: "e" }, { unknown: true }] }] };
     const pos = new Map([["device:r", box(0, 0)], ["unknown:r/e", box(0, 100, 40, 40)]]);

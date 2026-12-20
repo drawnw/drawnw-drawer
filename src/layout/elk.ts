@@ -1,6 +1,6 @@
 // Graph + hints → ELK input, and ELK output → positions.
 import type { ElkExtendedEdge, ElkNode, LayoutOptions } from "elkjs/lib/elk-api";
-import { containerOf, framesOf, type Graph, type GraphNode, UNASSIGNED } from "@/diagram/graph";
+import { containerOf, framesOf, type Graph, type GraphNode, isPlaceholder, UNASSIGNED } from "@/diagram/graph";
 import type { LayoutHints } from "./hints";
 import { distances, downward } from "./orient";
 
@@ -125,11 +125,14 @@ function leaf(node: GraphNode, layer: number | undefined, metrics: Metrics): Elk
  * Layer hints by node. A "?", "×" or missing end has none of its own; it goes one layer below the
  * node at the other end when that one has a layer (otherwise it would be pulled to the top).
  */
+/** Nodes placed by hints: devices, clouds and the loose "?" / "×" (lined up like devices). */
+const placedByHints = (n: GraphNode) => n.kind === "device" || n.kind === "cloud" || (isPlaceholder(n) && n.link < 0);
+
 export function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
   const out = new Map<string, number>();
   for (const n of graph.nodes) {
     const layer = hints.nodes[n.key]?.layer;
-    if ((n.kind === "device" || n.kind === "cloud") && layer !== undefined) out.set(n.key, layer);
+    if (placedByHints(n) && layer !== undefined) out.set(n.key, layer);
   }
   for (const e of graph.edges) {
     for (const [end, other] of [[e.source, e.target], [e.target, e.source]] as const) {
@@ -141,10 +144,10 @@ export function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
   return out;
 }
 
-/** Orders a list of nodes: by hint, then as written in the YAML; "?", "×" and missing ends last. */
+/** Orders a list of nodes: by hint, then as written in the YAML; linked "?", "×" and missing ends last. */
 function ordered(nodes: GraphNode[], hints: LayoutHints): GraphNode[] {
   const pos = new Map(nodes.map((n, i) => [n.key, i]));
-  const rank = (n: GraphNode) => (n.kind === "device" || n.kind === "cloud" ? 0 : 1);
+  const rank = (n: GraphNode) => (placedByHints(n) ? 0 : 1);
   const cmp = byHint(hints, (k) => pos.get(k)!);
   return [...nodes].sort((a, b) => rank(a) - rank(b) || cmp(a.key, b.key));
 }

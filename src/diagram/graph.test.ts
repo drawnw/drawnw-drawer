@@ -81,6 +81,18 @@ describe("toGraph: endpoints", () => {
     });
   });
 
+  it("puts a loose ? / × in the area it was put in, else at the top", () => {
+    const g = toGraph({ areas: [{ id: "a" }] }, ["loose:unknown:1", "loose:none:2", "loose:none:3"], {
+      "loose:unknown:1": "a",
+      "loose:none:3": "gone",
+    });
+    expect(g.nodes.map((n) => [n.key, containerOf(g, n.key)])).toEqual([
+      ["loose:unknown:1", "area:a"],
+      ["loose:none:2", undefined],
+      ["loose:none:3", undefined],
+    ]);
+  });
+
   it("shows loose ? and × from the parts list", () => {
     const g = toGraph({}, ["loose:unknown:1", "loose:none:2"]);
     expect(g.nodes.map((n) => [n.key, n.kind])).toEqual([

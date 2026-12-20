@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { toGraph } from "@/diagram/graph";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
-import { deleteSelected, drawLine, placePart } from "./actions";
+import { deleteSelected, drawLine, dropLoose, placePart } from "./actions";
 
 const doc = () => useDocumentStore.getState().document as Record<string, unknown>;
 const ui = () => useUiStore.getState();
-const graph = () => toGraph(doc(), ui().loosePlaceholders);
+const graph = () => toGraph(doc(), ui().loosePlaceholders, ui().looseAreas);
 
 beforeEach(() => {
   useDocumentStore.getState().reset({ drawnw: "0.2.1", network: { id: "n" } }, null);
-  useUiStore.setState({ loosePlaceholders: [], selected: null, linkType: "cable", notice: null });
+  useUiStore.setState({ loosePlaceholders: [], looseAreas: {}, looseHints: {}, selected: null, linkType: "cable", notice: null });
 });
 
 describe("actions", () => {
@@ -50,6 +50,35 @@ describe("actions", () => {
     drawLine(graph(), "cloud:cloud-1", loose);
     expect(doc().links).toEqual([{ type: "cable", endpoints: [{ cloud: "cloud-1" }, { unknown: true }] }]);
     expect(ui().loosePlaceholders).toEqual([]);
+  });
+
+  it("drops a ? / × into the frame at the point, keeping its area and hints out of the saved layout", () => {
+    placePart({ kind: "area" }, undefined);
+    placePart({ kind: "device", role: "router" }, "area-1");
+    const g = graph();
+    const positions = new Map([
+      ["area:area-1", { x: 0, y: 0, width: 400, height: 300 }],
+      ["device:router-1", { x: 20, y: 60, width: 96, height: 84 }],
+    ]);
+    const before = useDocumentStore.temporal.getState().pastStates.length;
+    // Right of the router, on its row.
+    dropLoose("unknown", g, positions, { x: 200, y: 102 }, 16);
+    const key = ui().loosePlaceholders[0]!;
+    expect(ui().selected).toBe(key);
+    expect(ui().looseAreas).toEqual({ [key]: "area-1" });
+    expect(ui().looseHints).toEqual({ [key]: { order: 1, layer: 0 } });
+    expect(useDocumentStore.getState().layout.nodes).toEqual({ "device:router-1": { order: 0, layer: 0 } });
+    expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
+
+    // A × outside every frame (at the top, alone): nothing saved changes, so no step is added.
+    dropLoose("none", g, positions, { x: 500, y: 500 }, 16);
+    expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
+    expect(Object.keys(ui().looseAreas)).toEqual([key]);
+
+    // Connected, it is no longer loose: its area and hints go.
+    drawLine(graph(), "device:router-1", key);
+    expect(ui().looseAreas).toEqual({});
+    expect(Object.keys(ui().looseHints)).not.toContain(key);
   });
 
   it("connects a loose × as an endpoint with no connection", () => {

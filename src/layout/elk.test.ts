@@ -266,3 +266,23 @@ describe("nested areas", () => {
     expect(pos.has("device:r")).toBe(true);
   });
 });
+
+describe("loose ? / ×", () => {
+  it("are laid out in their area's frame like devices, by their hints", async () => {
+    const graph = toGraph({ areas: [{ id: "a" }], devices: [{ id: "r", area: "a" }, { id: "s", area: "a" }] }, ["loose:unknown:1", "loose:none:2"], {
+      "loose:unknown:1": "a",
+    });
+    // The ? between r and s on the first row; the × at the top.
+    const hints: LayoutHints = {
+      areas: [],
+      nodes: { "device:r": { order: 0, layer: 0 }, "loose:unknown:1": { order: 1, layer: 0 }, "device:s": { order: 2, layer: 0 } },
+    };
+    const tree = toElk(graph, hints);
+    expect(tree.children!.find((c) => c.id === "area:a")!.children!.map((c) => c.id)).toEqual(["device:r", "loose:unknown:1", "device:s"]);
+    expect(tree.children!.map((c) => c.id)).toEqual(["area:a", "loose:none:2"]);
+    const pos = positionsOf(await elk.layout(tree));
+    const x = (k: string) => pos.get(k)!.x;
+    expect(x("device:r")).toBeLessThan(x("loose:unknown:1"));
+    expect(x("loose:unknown:1")).toBeLessThan(x("device:s"));
+  });
+});

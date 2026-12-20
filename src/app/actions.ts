@@ -1,6 +1,10 @@
 // User actions on the diagram, turned into DocOps on the document store.
 import { type Graph, type GraphNode, isPlaceholder } from "@/diagram/graph";
+import { type DropResult, dropNode, type Point } from "@/layout/drag";
+import { NODE_REM, type Positions } from "@/layout/elk";
+import { type LayoutHints, splitLooseHints, withLooseHints } from "@/layout/hints";
 import { nextInterface } from "@/model/ids";
+import type { Placeholder } from "@/model/keys";
 import { resolveKey } from "@/model/keys";
 import {
   addCloud,
@@ -58,6 +62,40 @@ export function placePart(part: Part, areaId: string | undefined): void {
       ui.select(ui.addLoose(part.kind));
       break;
   }
+}
+
+/** The hints the layout uses: the document's, with those of the loose "?" / "×". */
+export function currentHints(): LayoutHints {
+  return withLooseHints(useDocumentStore.getState().layout, useUiStore.getState().looseHints);
+}
+
+/**
+ * Applies a drop. The hints of the loose "?" / "×" and the area one is in stay in
+ * the ui store (never saved); the rest goes to the document store (history, layout file).
+ */
+export function applyDrop(r: DropResult): void {
+  const store = useDocumentStore.getState();
+  const ui = useUiStore.getState();
+  const { document: hints, loose } = splitLooseHints(r.hints);
+  // A drop that changes nothing saved adds no step to the history.
+  if (r.ops.length > 0 || JSON.stringify(hints) !== JSON.stringify(store.layout)) store.update(r.ops, hints);
+  ui.setLooseHints(loose);
+  if (r.loose) ui.setLooseArea(r.loose.key, r.loose.area);
+}
+
+/**
+ * A "?" / "×" dropped from the parts list at `at` (diagram coordinates): it goes where a moved
+ * one dropped there would, in the frame at the point and at the place in its rows.
+ */
+export function dropLoose(kind: Placeholder, graph: Graph, positions: Positions, at: Point, rem: number): void {
+  const ui = useUiStore.getState();
+  const key = ui.addLoose(kind);
+  const node: GraphNode = { kind, key, link: -1, end: -1 };
+  const { width, height } = NODE_REM[kind];
+  const box = { x: at.x - (width * rem) / 2, y: at.y - (height * rem) / 2, width: width * rem, height: height * rem };
+  const r = dropNode(doc(), { ...graph, nodes: [...graph.nodes, node] }, new Map(positions).set(key, box), currentHints(), key, at);
+  if (r) applyDrop(r);
+  ui.select(key);
 }
 
 /** An end of a line: device ends get their interface id when the link is made. */
