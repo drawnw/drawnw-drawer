@@ -4,8 +4,20 @@ const node = (page: Page, key: string) => page.locator(`.react-flow__node[data-i
 const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __drawnw: { yaml(): string } }).__drawnw.yaml());
 
 /** Drops a part into an area frame, in its top-left margin (devices may cover the centre). */
+/**
+ * Drops a part into an area at the right end of its last row (where a new device is added to a
+ * row): a part goes where it is dropped.
+ */
 async function dropInto(page: Page, part: string, area: string) {
-  await page.getByTestId(`part-${part}`).dragTo(node(page, area), { targetPosition: { x: 12, y: 48 } });
+  const frame = (await node(page, area).boundingBox())!;
+  let y = 48;
+  for (const d of await page.locator(".react-flow__node-device").all()) {
+    const b = await d.boundingBox();
+    if (b && b.x >= frame.x && b.x + b.width <= frame.x + frame.width && b.y >= frame.y && b.y + b.height <= frame.y + frame.height) {
+      y = Math.max(y, b.y + b.height / 2 - frame.y);
+    }
+  }
+  await page.getByTestId(`part-${part}`).dragTo(node(page, area), { targetPosition: { x: frame.width - 12, y } });
 }
 
 /** The node's box once it has stopped moving (layout and viewport fitting are asynchronous). */
@@ -192,7 +204,20 @@ test("the delete button in the properties panel deletes the selected element", a
 test("the grips do not cover the port names", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("part-area").click();
-  for (let i = 0; i < 4; i++) await dropInto(page, "router", "area:area-1");
+  // router-1 on top; router-2 below it, router-3 below router-2 and router-4 beside router-2.
+  // Just below the frame still goes into it, so the target is the canvas.
+  const dropAt = async (key: string, dx: number, dy: number) => {
+    const canvas = (await page.getByTestId("canvas").boundingBox())!;
+    const b = await settledBox(page, key);
+    const at = { x: b.x + b.width / 2 + dx * b.width - canvas.x, y: b.y + b.height / 2 + dy * b.height - canvas.y };
+    await page.getByTestId("part-router").dragTo(page.getByTestId("canvas"), { targetPosition: at });
+  };
+  await dropInto(page, "router", "area:area-1");
+  await dropAt("device:router-1", 0, 1.3);
+  await expect(node(page, "device:router-2")).toBeVisible();
+  await dropAt("device:router-2", 0, 1.3);
+  await expect(node(page, "device:router-3")).toBeVisible();
+  await dropAt("device:router-2", 1.5, 0);
   await expect(node(page, "device:router-4")).toBeVisible();
   // router-2 gets ports above, below and beside it.
   await drawLine(page, "device:router-1", "device:router-2");

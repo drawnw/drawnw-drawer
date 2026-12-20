@@ -1,6 +1,6 @@
 import { type Part, placePart } from "@/app/actions";
 import { DeviceIcon } from "@/diagram/icons";
-import { PART_MIME, PARTS } from "./partList";
+import { PART_MIME, PARTS, setDraggedPart } from "./partList";
 
 const PART_MARK: Record<Exclude<Part["kind"], "device">, string> = { area: "▭", cloud: "☁", unknown: "?", none: "×" };
 
@@ -18,7 +18,9 @@ export function Parts() {
           onDragStart={(e) => {
             e.dataTransfer.setData(PART_MIME, JSON.stringify(part));
             e.dataTransfer.effectAllowed = "copy";
+            setDraggedPart(part);
           }}
+          onDragEnd={() => setDraggedPart(null)}
           onClick={() => placePart(part, undefined)}
           className="flex cursor-grab items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
         >

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toGraph } from "@/diagram/graph";
 import { applyOps, type DocOp } from "@/model/docop";
-import { dropNode, type Point } from "./drag";
+import { dropNode, frameNear, freezeHints, type Point } from "./drag";
 import type { Box } from "./elk";
 import { emptyHints } from "./hints";
 
@@ -230,5 +230,58 @@ describe("dropNode", () => {
     const d = { devices: [{ id: "r" }], links: [{ endpoints: [{ device: "r", interface: "e" }, { unknown: true }] }] };
     const pos = new Map([["device:r", box(0, 0)], ["unknown:r/e", box(0, 100, 40, 40)]]);
     expect(dropNode(d, toGraph(d), pos, emptyHints(), "unknown:r/e", { x: 0, y: 0 })).toBeNull();
+  });
+});
+
+describe("frameNear", () => {
+  const doc = { areas: [{ id: "a" }, { id: "a1", parent: "a" }, { id: "b" }] };
+  const g = toGraph(doc);
+  const pos = new Map([
+    ["area:a", box(0, 0, 400, 300)],
+    ["area:a1", box(20, 40, 200, 200)],
+    ["area:b", box(600, 0, 200, 200)],
+  ]);
+
+  it("is the innermost frame at the point", () => {
+    expect(frameNear(g, pos, { x: 100, y: 100 }, 40)).toBe("area:a1");
+    expect(frameNear(g, pos, { x: 300, y: 100 }, 40)).toBe("area:a");
+  });
+
+  it("else the nearest frame within the distance, else none", () => {
+    expect(frameNear(g, pos, { x: 100, y: 330 }, 40)).toBe("area:a");
+    expect(frameNear(g, pos, { x: 590, y: 100 }, 40)).toBe("area:b");
+    expect(frameNear(g, pos, { x: 100, y: 360 }, 40)).toBeNull();
+    expect(frameNear(g, pos, { x: 100, y: 330 }, 0)).toBeNull();
+  });
+});
+
+describe("freezeHints", () => {
+  it("keeps the rows and order of every frame (and the top) and the order of the frames, as they are seen", () => {
+    const g = toGraph(doc, ["loose:none:1"], { "loose:none:1": "a" });
+    const pos = new Map([...positions, ["loose:none:1", box(300, 60, 40, 40)]]);
+    const hints = freezeHints(g, pos, { areas: ["gone"], nodes: { "device:gone": { order: 3 } } });
+    expect(hints.nodes).toEqual({
+      "device:gone": { order: 3 },
+      // a: r, s and the × on the first row, t below.
+      "device:r": { order: 0, layer: 0 },
+      "device:s": { order: 1, layer: 0 },
+      "loose:none:1": { order: 2, layer: 0 },
+      "device:t": { order: 3, layer: 1 },
+      "device:u": { order: 0, layer: 0 },
+      "cloud:c1": { order: 0, layer: 0 },
+      "cloud:c2": { order: 1, layer: 0 },
+    });
+    expect(hints.areas).toEqual(["gone", "a", "b"]);
+  });
+
+  it("orders frames among their siblings", () => {
+    const d = { areas: [{ id: "a" }, { id: "a1", parent: "a" }, { id: "a2", parent: "a" }, { id: "b" }] };
+    const pos = new Map([
+      ["area:a", box(500, 0, 400, 300)],
+      ["area:a1", box(220, 40, 100, 100)],
+      ["area:a2", box(20, 40, 100, 100)],
+      ["area:b", box(0, 0, 200, 200)],
+    ]);
+    expect(freezeHints(toGraph(d), pos, { areas: [], nodes: {} }).areas).toEqual(["b", "a", "a2", "a1"]);
   });
 });

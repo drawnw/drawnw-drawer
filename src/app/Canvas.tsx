@@ -15,14 +15,14 @@ import type { Graph } from "@/diagram/graph";
 import { edgeTypes, nodeTypes } from "@/diagram/types";
 import type { FlowEdge, FlowNode } from "@/diagram/flow";
 import { openFiles } from "@/io/open";
-import { type DropResult, dropNode, frameAt } from "@/layout/drag";
+import { type DropResult, dropNode } from "@/layout/drag";
 import { absoluteBox, type Box, type Positions } from "@/layout/elk";
 import { SegmentRegions } from "@/diagram/SegmentRegions";
 import { Legend } from "@/panels/Legend";
 import { useDocumentStore } from "@/store/document";
-import { readPart } from "@/panels/partList";
+import { draggedPart, readPart } from "@/panels/partList";
 import { useUiStore } from "@/store/ui";
-import { applyDrop, currentHints, deleteSelected, drawLine, dropLoose, placePart } from "./actions";
+import { applyDrop, currentHints, deleteSelected, drawLine, dropPart, NEAR_REM, previewPart } from "./actions";
 import { T } from "./text";
 
 /** Where the pointer is on the screen. */
@@ -80,20 +80,20 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       if (!editing || isTyping(e.target)) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
-        deleteSelected(graph);
+        deleteSelected(graph, positions);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, graph]);
+  }, [editing, graph, positions]);
 
   const onConnectEnd = useCallback(
     (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
       const from = state.fromNode?.id;
       const to = nodeAt(event);
-      if (from && to) drawLine(graph, from, to);
+      if (from && to) drawLine(graph, from, to, positions);
     },
-    [graph],
+    [graph, positions],
   );
 
   // While dragging, the dragged node follows the pointer; the drop changes hints (and maybe the area).
@@ -121,7 +121,16 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     // Area frames are compared by their left edge, not their centre (they can be wide).
     const at = n.type === "area" ? { x: abs.x, y: point.y } : point;
     // An area frame goes into the frame under the pointer.
-    return dropNode(useDocumentStore.getState().document, graph, positions, currentHints(), n.id, at, screenToFlowPosition(clientPoint(event)));
+    return dropNode(
+      useDocumentStore.getState().document,
+      graph,
+      positions,
+      currentHints(),
+      n.id,
+      at,
+      screenToFlowPosition(clientPoint(event)),
+      NEAR_REM * remPx(),
+    );
   };
   const showDrop = (r: DropResult | null) => {
     setMarker(r?.marker ?? null);
@@ -146,14 +155,28 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       void openFiles([...e.dataTransfer.files]);
       return;
     }
+    setMarker(null);
+    setInto(null);
     const part = readPart(e.dataTransfer);
     if (!part || !editing) return;
-    const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    // A "?" / "×" goes in the frame and at the place in its rows where it is dropped.
-    if (part.kind === "unknown" || part.kind === "none") return dropLoose(part.kind, graph, positions, at, remPx());
-    // A device or an area dropped inside an area frame (the innermost one) is in that area.
-    const frame = frameAt(graph, positions, at);
-    placePart(part, frame !== null ? graph.areas.find((a) => a.key === frame)?.id : undefined);
+    // A part goes into the frame and at the place in its rows where it is dropped.
+    const key = dropPart(part, graph, positions, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
+    // It is where it was dropped: no need to bring it into view.
+    if (key) revealed.current.add(key);
+  };
+  // While a part is dragged from the parts list, show where it would go (as for a moved node).
+  const onDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    const part = draggedPart();
+    if (!part || !editing) return;
+    const p = previewPart(part, graph, positions, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
+    setMarker(p.marker ?? null);
+    setInto(p.frame !== null ? (absoluteBox(graph, positions, p.frame) ?? null) : null);
+  };
+  const onDragLeave = (e: React.DragEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) return;
+    setMarker(null);
+    setInto(null);
   };
 
   // A loose "?" / "×" just added (e.g. by a click, at the top level) is brought into view.
@@ -174,7 +197,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
   }, [selected, graph, positions, getViewport, setCenter]);
 
   return (
-    <div ref={pane} className="relative min-h-0 flex-1" onDragOver={(e) => e.preventDefault()} onDrop={onDrop} data-testid="canvas">
+    <div ref={pane} className="relative min-h-0 flex-1" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop} data-testid="canvas">
       <ReactFlow
         nodes={shown}
         edges={edges}

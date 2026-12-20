@@ -119,6 +119,31 @@ export function frameAt(graph: Graph, positions: Positions, point: Point): strin
 }
 
 /**
+ * The frame a new part (or a loose "?" / "×") dropped at `point` goes into: the innermost frame at
+ * the point; else the nearest frame no further than `near` (frames fit their content closely, so
+ * a drop just below the last row is just outside), the innermost on a tie; else null.
+ */
+export function frameNear(graph: Graph, positions: Positions, point: Point, near: number): string | null {
+  const at = frameAt(graph, positions, point);
+  if (at !== null || near <= 0) return at;
+  let found: string | null = null;
+  let best = Infinity;
+  for (const a of graph.areas) {
+    const b = absoluteBox(graph, positions, a.key);
+    if (!b) continue;
+    const dx = Math.max(b.x - point.x, 0, point.x - (b.x + b.width));
+    const dy = Math.max(b.y - point.y, 0, point.y - (b.y + b.height));
+    const d = Math.hypot(dx, dy);
+    // Frames are listed parents first: on a tie, the later (inner) one wins.
+    if (d <= near && d <= best) {
+      found = a.key;
+      best = d;
+    }
+  }
+  return found;
+}
+
+/**
  * The result of dropping `key` with its centre at `point` (absolute coordinates), or null when
  * the node cannot be moved (e.g. a "?"). An area frame is placed by its left edge at `point`, and
  * goes into the frame under `pointer` (where the mouse is).
@@ -131,6 +156,7 @@ export function dropNode(
   key: string,
   point: Point,
   pointer: Point = point,
+  near = 0,
 ): DropResult | null {
   if (graph.areas.some((a) => a.key === key)) return dropArea(doc, graph, positions, hints, key, point, pointer);
   const node = graph.nodes.find((n) => n.key === key);
@@ -138,8 +164,8 @@ export function dropNode(
   if (!node || !box) return null;
 
   if (isLoose(node)) {
-    // In the frame at the point, among its devices; elsewhere at the top, among the clouds.
-    const hit = frameAt(graph, positions, point);
+    // In the frame at (or near) the point, among its devices; elsewhere at the top, among the clouds.
+    const hit = frameNear(graph, positions, point, near);
     const frame = hit !== null && hit !== UNASSIGNED ? hit : undefined;
     const area = frame !== undefined ? graph.areas.find((a) => a.key === frame)?.id : undefined;
     if (frame !== undefined && area === undefined) return null;
@@ -241,4 +267,55 @@ function dropArea(
   const x = left ? left.x + left.width + 20 : right ? right.x - 20 : point.x;
   const y = (left ?? right)?.y ?? box.y;
   return { hints: { ...hints, areas }, ops, marker: { frame: parent ?? null, ...vertical(x, y, (left ?? right ?? box).height) } };
+}
+
+/**
+ * The result of dropping a new node (from the parts list) with its centre at `point`, as if it
+ * were moved there: `node` is not in the graph yet, and is `size` big.
+ */
+export function dropNew(
+  doc: unknown,
+  graph: Graph,
+  positions: Positions,
+  hints: LayoutHints,
+  node: GraphNode,
+  size: { width: number; height: number },
+  point: Point,
+  near: number,
+): DropResult | null {
+  const box = { x: point.x - size.width / 2, y: point.y - size.height / 2, ...size };
+  return dropNode(doc, { ...graph, nodes: [...graph.nodes, node] }, new Map(positions).set(node.key, box), hints, node.key, point, point, near);
+}
+
+/**
+ * The hints that keep everything where it is now (only a drag moves things): in
+ * each frame (and at the top), the rows and order of the devices, clouds and loose "?" / "×" as
+ * they are seen, and the order of the frames among their siblings. Taken before a change that
+ * would otherwise lay things out again, such as a new line.
+ */
+export function freezeHints(graph: Graph, positions: Positions, hints: LayoutHints): LayoutHints {
+  const groups = new Map<string | undefined, { key: string; box: Box }[]>();
+  for (const n of graph.nodes) {
+    if (n.kind !== "device" && n.kind !== "cloud" && !isLoose(n)) continue;
+    const box = absoluteBox(graph, positions, n.key);
+    if (!box) continue;
+    const c = containerOf(graph, n.key);
+    groups.set(c, [...(groups.get(c) ?? []), { key: n.key, box }]);
+  }
+  const nodes: LayoutHints["nodes"] = { ...hints.nodes };
+  for (const members of groups.values()) {
+    let order = 0;
+    rows(members).forEach((r, layer) => {
+      for (const m of r) nodes[m.key] = { order: order++, layer };
+    });
+  }
+  // Frames among their siblings, left to right.
+  const siblings = new Map<string | undefined, { id: string; x: number }[]>();
+  for (const a of graph.areas) {
+    const box = absoluteBox(graph, positions, a.key);
+    if (a.key === UNASSIGNED || a.id === undefined || !box) continue;
+    siblings.set(a.parent, [...(siblings.get(a.parent) ?? []), { id: a.id, x: box.x }]);
+  }
+  const ordered = [...siblings.values()].flatMap((list) => list.sort((p, q) => p.x - q.x).map((f) => f.id));
+  return { areas: [...hints.areas.filter((id) => !ordered.includes(id)), ...ordered], nodes };
 }

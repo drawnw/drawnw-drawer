@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { toGraph } from "@/diagram/graph";
 import { useDocumentStore } from "@/store/document";
 import { useUiStore } from "@/store/ui";
-import { deleteSelected, drawLine, dropLoose, placePart } from "./actions";
+import { deleteSelected, drawLine, dropPart, placePart, previewPart } from "./actions";
 
 const doc = () => useDocumentStore.getState().document as Record<string, unknown>;
 const ui = () => useUiStore.getState();
@@ -62,7 +62,7 @@ describe("actions", () => {
     ]);
     const before = useDocumentStore.temporal.getState().pastStates.length;
     // Right of the router, on its row.
-    dropLoose("unknown", g, positions, { x: 200, y: 102 }, 16);
+    dropPart({ kind: "unknown" }, g, positions, { x: 200, y: 102 }, 16);
     const key = ui().loosePlaceholders[0]!;
     expect(ui().selected).toBe(key);
     expect(ui().looseAreas).toEqual({ [key]: "area-1" });
@@ -71,7 +71,7 @@ describe("actions", () => {
     expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
 
     // A × outside every frame (at the top, alone): nothing saved changes, so no step is added.
-    dropLoose("none", g, positions, { x: 500, y: 500 }, 16);
+    dropPart({ kind: "none" }, g, positions, { x: 500, y: 500 }, 16);
     expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
     expect(Object.keys(ui().looseAreas)).toEqual([key]);
 
@@ -79,6 +79,83 @@ describe("actions", () => {
     drawLine(graph(), "device:router-1", key);
     expect(ui().looseAreas).toEqual({});
     expect(Object.keys(ui().looseHints)).not.toContain(key);
+  });
+
+  describe("dropping a part from the parts list", () => {
+    // area-1 at (0,0) 400 x 200 with router-1 at the left of its only row; area-2 far right.
+    const setup = () => {
+      placePart({ kind: "area" }, undefined);
+      placePart({ kind: "area" }, undefined);
+      placePart({ kind: "device", role: "router" }, "area-1");
+      const positions = new Map([
+        ["area:area-1", { x: 0, y: 0, width: 400, height: 200 }],
+        ["area:area-2", { x: 1000, y: 0, width: 400, height: 200 }],
+        ["device:router-1", { x: 20, y: 60, width: 96, height: 84 }],
+      ]);
+      return { g: graph(), positions };
+    };
+
+    it("puts a device at the place in the rows where it is dropped, in one step", () => {
+      const { g, positions } = setup();
+      const before = useDocumentStore.temporal.getState().pastStates.length;
+      // Left of router-1, on its row.
+      expect(dropPart({ kind: "device", role: "server" }, g, positions, { x: 5, y: 102 }, 16)).toBe("device:server-1");
+      expect(doc().devices).toContainEqual({ id: "server-1", area: "area-1", role: "server" });
+      expect(useDocumentStore.getState().layout.nodes).toEqual({
+        "device:server-1": { order: 0, layer: 0 },
+        "device:router-1": { order: 1, layer: 0 },
+      });
+      expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
+      expect(ui().selected).toBe("device:server-1");
+    });
+
+    it("puts a part dropped just below a frame (within 2.5rem) in it, on a new row", () => {
+      const { g, positions } = setup();
+      // 30px below area-1.
+      dropPart({ kind: "device", role: "l2switch" }, g, positions, { x: 60, y: 230 }, 16);
+      expect(doc().devices).toContainEqual({ id: "l2switch-1", area: "area-1", role: "l2switch" });
+      expect(useDocumentStore.getState().layout.nodes["device:l2switch-1"]).toEqual({ order: 1, layer: 1 });
+      // Further away: in no area.
+      dropPart({ kind: "device", role: "l2switch" }, g, positions, { x: 60, y: 300 }, 16);
+      expect(doc().devices).toContainEqual({ id: "l2switch-2", role: "l2switch" });
+      const key = dropPart({ kind: "none" }, g, positions, { x: 60, y: 230 }, 16)!;
+      expect(ui().looseAreas[key]).toBe("area-1");
+    });
+
+    it("previews where a part would go", () => {
+      const { g, positions } = setup();
+      expect(previewPart({ kind: "unknown" }, g, positions, { x: 200, y: 102 }, 16)).toMatchObject({ frame: "area:area-1", marker: { width: 4 } });
+      // Below the row (a new row): a horizontal bar.
+      expect(previewPart({ kind: "device", role: "router" }, g, positions, { x: 60, y: 230 }, 16)).toMatchObject({ frame: "area:area-1", marker: { height: 4 } });
+      expect(previewPart({ kind: "area" }, g, positions, { x: 1100, y: 100 }, 16)).toEqual({ frame: "area:area-2" });
+      expect(previewPart({ kind: "cloud" }, g, positions, { x: 100, y: 100 }, 16)).toEqual({ frame: null });
+      expect(doc().devices).toHaveLength(1);
+    });
+  });
+
+  it("keeps everything where it is when a line is drawn or something is deleted", () => {
+    placePart({ kind: "area" }, undefined);
+    placePart({ kind: "device", role: "router" }, "area-1");
+    placePart({ kind: "device", role: "router" }, "area-1");
+    // Side by side, as drawn.
+    const positions = new Map([
+      ["area:area-1", { x: 0, y: 0, width: 400, height: 200 }],
+      ["device:router-1", { x: 20, y: 60, width: 96, height: 84 }],
+      ["device:router-2", { x: 160, y: 60, width: 96, height: 84 }],
+    ]);
+    const before = useDocumentStore.temporal.getState().pastStates.length;
+    drawLine(graph(), "device:router-1", "device:router-2", positions);
+    expect(doc().links).toHaveLength(1);
+    expect(useDocumentStore.getState().layout).toEqual({
+      areas: ["area-1"],
+      nodes: { "device:router-1": { order: 0, layer: 0 }, "device:router-2": { order: 1, layer: 0 } },
+    });
+    // The line and the hints are one step.
+    expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
+
+    ui().select("device:router-1");
+    deleteSelected(graph(), new Map([...positions, ["device:router-2", { x: 20, y: 160, width: 96, height: 84 }]]));
+    expect(useDocumentStore.getState().layout.nodes["device:router-2"]).toEqual({ order: 1, layer: 1 });
   });
 
   it("connects a loose × as an endpoint with no connection", () => {

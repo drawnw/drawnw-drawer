@@ -134,7 +134,7 @@ function Workspace() {
             </div>
           )}
         </div>
-        <SidePanel graph={graph} marks={marks} />
+        <SidePanel graph={graph} positions={positions} marks={marks} />
       </div>
       <Problems graph={graph} />
       {probe}

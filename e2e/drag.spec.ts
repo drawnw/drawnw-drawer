@@ -26,13 +26,30 @@ async function dragNode(page: Page, key: string, to: { x: number; y: number }) {
   return marker;
 }
 
+/**
+ * Drops a part into an area at the right end of its last row (where a new device is added to a
+ * row): a part goes where it is dropped.
+ */
+async function dropInto(page: Page, part: string, area: string) {
+  const frame = (await node(page, area).boundingBox())!;
+  let y = 48;
+  for (const d of await page.locator(".react-flow__node-device").all()) {
+    const b = await d.boundingBox();
+    if (b && b.x >= frame.x && b.x + b.width <= frame.x + frame.width && b.y >= frame.y && b.y + b.height <= frame.y + frame.height) {
+      y = Math.max(y, b.y + b.height / 2 - frame.y);
+    }
+  }
+  await page.getByTestId(`part-${part}`).dragTo(node(page, area), { targetPosition: { x: frame.width - 12, y } });
+}
+
 async function setup(page: Page, areas: number) {
   await page.goto("/");
   for (let i = 0; i < areas; i++) await page.getByTestId("part-area").click();
-  const drop = (part: string) =>
-    page.getByTestId(`part-${part}`).dragTo(node(page, "area:area-1"), { targetPosition: { x: 12, y: 48 } });
-  await drop("router");
-  await drop("router");
+  // router-2 at the right end of router-1's row.
+  await dropInto(page, "router", "area:area-1");
+  await expect(node(page, "device:router-1")).toBeVisible();
+  await settledBox(page, "device:router-1");
+  await dropInto(page, "router", "area:area-1");
   await expect(node(page, "device:router-2")).toBeVisible();
 }
 
@@ -85,25 +102,30 @@ test("renaming a dragged device keeps its place, and undo restores both", async 
   expect(await settledBox(page, "device:router-2")).toEqual(placed);
 });
 
-test("a linked device dragged beside the other stays there, joined on the left and right", async ({ page }) => {
+test("drawing a line moves nothing: side by side, joined on the left and right; dragged below, on the top and bottom", async ({ page }) => {
   await setup(page, 1);
-  // Link the two routers: they go one above the other.
+  const r1 = await settledBox(page, "device:router-1");
+  const r2 = await settledBox(page, "device:router-2");
+  expect(r2.y).toBe(r1.y);
   await node(page, "device:router-1").hover();
   await node(page, "device:router-1").locator(".grip-right").hover();
   await page.mouse.down();
-  const r2 = await settledBox(page, "device:router-2");
   await page.mouse.move(r2.x + r2.width / 2, r2.y + r2.height / 3, { steps: 10 });
   await page.mouse.up();
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
-  await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan((await settledBox(page, "device:router-1")).y);
-
-  const r1 = await settledBox(page, "device:router-1");
-  await dragNode(page, "device:router-2", { x: r1.x + r1.width * 1.8, y: r1.y + r1.height / 2 });
-  await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBe((await settledBox(page, "device:router-1")).y);
-  expect((await settledBox(page, "device:router-2")).x).toBeGreaterThan(r1.x);
+  // The routers stay side by side, joined on the sides facing each other.
   await expect(node(page, "device:router-1").locator('.react-flow__handle-right[data-handleid="p:if-1"]').first()).toBeAttached();
   await expect(node(page, "device:router-2").locator('.react-flow__handle-left[data-handleid="p:if-1"]').first()).toBeAttached();
+  expect((await settledBox(page, "device:router-2")).y).toBe((await settledBox(page, "device:router-1")).y);
+  expect((await settledBox(page, "device:router-2")).x).toBeGreaterThan((await settledBox(page, "device:router-1")).x);
   await page.screenshot({ path: "test-results/side-by-side.png" });
+
+  // Dragged below: joined on the bottom and the top.
+  const now = await settledBox(page, "device:router-1");
+  await dragNode(page, "device:router-2", { x: now.x + now.width / 2, y: now.y + now.height * 2.5 });
+  await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan((await settledBox(page, "device:router-1")).y);
+  await expect(node(page, "device:router-1").locator('.react-flow__handle-bottom[data-handleid="p:if-1"]').first()).toBeAttached();
+  await expect(node(page, "device:router-2").locator('.react-flow__handle-top[data-handleid="p:if-1"]').first()).toBeAttached();
 });
 
 test("dragging an area into another area changes its parent, and out of every area removes it", async ({ page }) => {
@@ -187,4 +209,38 @@ test("a ? or × added by a click is brought into view", async ({ page }) => {
       return b.x >= canvas.x && b.x + b.width <= canvas.x + canvas.width && b.y >= canvas.y && b.y + b.height <= canvas.y + canvas.height;
     }).toBe(true);
   }
+});
+
+test("a part dragged from the parts list shows where it goes; just below a frame, it goes in a new row there", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-area").click();
+  await page.getByTestId("part-router").dragTo(node(page, "area:area-1"), { targetPosition: { x: 12, y: 48 } });
+  await expect(node(page, "device:router-1")).toBeVisible();
+  const r1 = await settledBox(page, "device:router-1");
+  const area = await settledBox(page, "area:area-1");
+
+  // 40px below router-1: below the frame's bottom edge too.
+  const at = { x: r1.x + r1.width / 2, y: r1.y + r1.height + 40 };
+  expect(at.y).toBeGreaterThan(area.y + area.height);
+  // A browser drag: the first move starts it, the next ones are over the canvas.
+  await page.getByTestId("part-none").hover();
+  await page.mouse.down();
+  for (const dy of [-20, -10, 0]) await page.mouse.move(at.x, at.y + dy);
+  // A horizontal bar (a new row) and the frame it goes into.
+  await expect(page.getByTestId("drop-marker")).toBeVisible();
+  const marker = (await page.getByTestId("drop-marker").boundingBox())!;
+  expect(marker.width).toBeGreaterThan(marker.height);
+  await expect(page.getByTestId("drop-frame")).toBeVisible();
+  await page.screenshot({ path: "test-results/part-drop-preview.png" });
+  await page.mouse.up();
+
+  await expect(page.getByTestId("drop-marker")).toHaveCount(0);
+  await expect(node(page, "loose:none:1")).toBeVisible();
+  const placed = await settledBox(page, "area:area-1");
+  const x = await settledBox(page, "loose:none:1");
+  // In area-1, below router-1; the view did not move.
+  expect(x.y).toBeGreaterThan(r1.y + r1.height);
+  expect(x.y + x.height).toBeLessThan(placed.y + placed.height);
+  expect(placed.x).toBe(area.x);
+  expect(placed.y).toBe(area.y);
 });

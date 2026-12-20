@@ -1,5 +1,6 @@
 // The right-hand panel: properties, circuits, segments.
 import type { Graph } from "@/diagram/graph";
+import type { Positions } from "@/layout/elk";
 import type { Marks } from "@/diagram/marks";
 import { cn } from "@/lib/utils";
 import { type SidePanel as Tab, useUiStore } from "@/store/ui";
@@ -12,7 +13,7 @@ const TABS: { tab: Tab; label: string }[] = [
   { tab: "segments", label: "セグメント" },
 ];
 
-export function SidePanel({ graph, marks }: { graph: Graph; marks: Marks }) {
+export function SidePanel({ graph, positions, marks }: { graph: Graph; positions: Positions; marks: Marks }) {
   const panel = useUiStore((s) => s.panel);
   const setPanel = useUiStore((s) => s.setPanel);
   return (
@@ -33,7 +34,7 @@ export function SidePanel({ graph, marks }: { graph: Graph; marks: Marks }) {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {panel === "properties" && <Properties graph={graph} />}
+        {panel === "properties" && <Properties graph={graph} positions={positions} />}
         {panel === "circuits" && <Circuits marks={marks.circuits} />}
         {panel === "segments" && <Segments marks={marks.segments} />}
       </div>

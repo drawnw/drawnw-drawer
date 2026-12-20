@@ -2,6 +2,7 @@
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type Graph, isPlaceholder } from "@/diagram/graph";
+import type { Positions } from "@/layout/elk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DocOp } from "@/model/docop";
@@ -281,7 +282,7 @@ function LinkCircuit({ index, link }: { index: number; link: Record<string, unkn
   );
 }
 
-export function Properties({ graph }: { graph: Graph }) {
+export function Properties({ graph, positions }: { graph: Graph; positions: Positions }) {
   const value = useDocumentStore((s) => s.document);
   const selected = useUiStore((s) => s.selected);
 
@@ -330,7 +331,7 @@ export function Properties({ graph }: { graph: Graph }) {
           size="sm"
           className="absolute -top-1 right-0 text-destructive hover:text-destructive"
           title={`${T.delete} (Delete)`}
-          onClick={() => deleteSelected(graph)}
+          onClick={() => deleteSelected(graph, positions)}
           data-testid="delete-selected"
         >
           <Trash2 />
