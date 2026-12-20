@@ -20,7 +20,7 @@ function forbid(files, dirs, why) {
 }
 // The old layout code (layout/, diagram/, io/, store/, app/, panels/) is replaced later;
 // until then, only the new files in those directories are checked.
-const NEW_LAYOUT = [];
+const NEW_LAYOUT = ["src/layout/frames.ts", "src/layout/arrange.ts", "src/layout/coords.ts", "src/layout/layout.test.ts"];
 
 export default defineConfig([
   globalIgnores(["dist", "test-results", "playwright-report"]),

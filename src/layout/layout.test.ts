@@ -1,0 +1,102 @@
+import ELK from "elkjs/lib/elk.bundled.js";
+import { describe, expect, it } from "vitest";
+import type { Board, BoardItem } from "@/shared/board";
+import type { Grid } from "@/shared/grid";
+import { autoArrange } from "./arrange";
+import { toCoords } from "./coords";
+
+const elk = new ELK();
+const item = (key: string, frame: string | null, extra: Partial<BoardItem> = {}): BoardItem => ({ key, kind: key.split(":")[0] as BoardItem["kind"], frame, ...extra });
+
+// hq holds f1 (a frame) and core / sw2 / ap1; the top holds the cloud and hq.
+const BOARD: Board = {
+  frames: [
+    { key: "area:hq", parent: null },
+    { key: "area:f1", parent: "area:hq" },
+  ],
+  items: [
+    item("area:hq", null),
+    item("area:f1", "area:hq"),
+    item("device:core", "area:hq"),
+    item("device:sw2", "area:hq"),
+    item("device:ap1", "area:hq"),
+    item("device:f1a", "area:f1"),
+    item("device:f1b", "area:f1"),
+    item("cloud:inet", null),
+  ],
+  links: [
+    { key: "link:0", source: "cloud:inet", target: "device:core" },
+    { key: "link:1", source: "device:core", target: "device:sw2" },
+    { key: "link:2", source: "device:sw2", target: "device:ap1" },
+    { key: "link:3", source: "device:core", target: "device:f1a" },
+  ],
+  depth: { "cloud:inet": 0, "device:core": 1, "device:sw2": 2, "device:f1a": 2, "device:f1b": 0, "device:ap1": 3 },
+};
+const ALL = new Set(BOARD.items.map((i) => i.key));
+const LINKS = new Set(BOARD.links.map((l) => l.key));
+
+describe("toCoords", () => {
+  const grid: Grid = {
+    "cloud:inet": { row: 0, column: 0 },
+    "area:hq": { row: 1, column: 0 },
+    // core above sw2 and ap1 (column 1); f1 (wider) in column 0.
+    "device:core": { row: 0, column: 1 },
+    "area:f1": { row: 1, column: 0 },
+    "device:sw2": { row: 1, column: 1 },
+    "device:ap1": { row: 2, column: 1 },
+    "device:f1a": { row: 0, column: 0 },
+    "device:f1b": { row: 0, column: 1 },
+  };
+  const coords = (sizes = {}) => toCoords(elk, { board: BOARD, grid, drawn: ALL, links: LINKS, sizes, rem: 16 });
+
+  it("lines up the left edges of a column, whatever the widths, a frame included", async () => {
+    // sw2 is wide, ap1 narrow.
+    const c = await coords({ "device:sw2": { width: 220, height: 84 }, "device:ap1": { width: 40, height: 40 } });
+    expect(c["device:sw2"]!.x).toBe(c["device:core"]!.x);
+    expect(c["device:ap1"]!.x).toBe(c["device:core"]!.x);
+    expect(c["area:f1"]!.x).toBeLessThan(c["device:core"]!.x);
+    // The frame's column is wider than the frame: nothing is pushed over it.
+    expect(c["area:f1"]!.x + c["area:f1"]!.width).toBeLessThan(c["device:sw2"]!.x);
+  });
+
+  it("stacks the rows, and puts what a frame holds inside it", async () => {
+    const c = await coords();
+    expect(c["device:core"]!.y).toBeLessThan(c["device:sw2"]!.y);
+    expect(c["device:sw2"]!.y).toBeLessThan(c["device:ap1"]!.y);
+    for (const k of ["device:core", "area:f1", "device:ap1"]) {
+      const hq = c["area:hq"]!;
+      const b = c[k]!;
+      expect(b.x >= hq.x && b.y >= hq.y && b.x + b.width <= hq.x + hq.width && b.y + b.height <= hq.y + hq.height, k).toBe(true);
+    }
+    const f1 = c["area:f1"]!;
+    expect(c["device:f1a"]!.x).toBeGreaterThan(f1.x);
+    expect(c["device:f1a"]!.y).toBeGreaterThan(f1.y);
+  });
+
+  it("closes up rows without items, and keeps the room of columns without items", async () => {
+    const gap: Grid = { ...grid, "device:ap1": { row: 7, column: 3 } };
+    const c = await toCoords(elk, { board: BOARD, grid: gap, drawn: ALL, links: LINKS, sizes: {}, rem: 16 });
+    const plain = await coords();
+    expect(c["device:ap1"]!.y).toBe(plain["device:ap1"]!.y);
+    expect(c["device:ap1"]!.x).toBeGreaterThan(plain["device:ap1"]!.x);
+  });
+
+  it("gives an empty frame room to be seen", async () => {
+    const empty = new Set([...ALL].filter((k) => !k.startsWith("device:f1")));
+    const c = await toCoords(elk, { board: BOARD, grid, drawn: empty, links: LINKS, sizes: {}, rem: 16 });
+    expect(c["area:f1"]).toMatchObject({ width: 200, height: 140 });
+  });
+});
+
+describe("autoArrange", () => {
+  it("puts the end nearer the outside above, members of a frame relative to it", async () => {
+    const c = await autoArrange(elk, BOARD, [null, "area:hq"], ALL, LINKS);
+    expect(c["cloud:inet"]!.y).toBeLessThan(c["area:hq"]!.y);
+    expect(c["device:core"]!.y).toBeLessThan(c["device:sw2"]!.y);
+    expect(c["device:sw2"]!.y).toBeLessThan(c["device:ap1"]!.y);
+    // f1 is linked through f1a: it goes below core too.
+    expect(c["device:core"]!.y).toBeLessThan(c["area:f1"]!.y);
+    // Only the frames asked for.
+    expect(c["device:f1a"]).toBeUndefined();
+  });
+});
