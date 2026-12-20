@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toGraph } from "./graph";
-import { laneOf, toFlow } from "./flow";
+import { focusOf, laneOf, toFlow } from "./flow";
 
 describe("toFlow", () => {
   const doc = {
@@ -142,5 +142,26 @@ describe("toFlow lanes", () => {
       { offset: 0.5, of: 2 },
       { offset: -0.5, of: 2 },
     ]);
+  });
+});
+
+describe("focusOf", () => {
+  const edges = [
+    { id: "link:0", source: "device:c", target: "device:a" },
+    { id: "link:1", source: "device:b", target: "device:c" },
+    { id: "link:2", source: "device:a", target: "device:b" },
+  ];
+
+  it("picks out a node's lines and the nodes at their other ends", () => {
+    expect(focusOf(edges, "device:c")).toEqual({ lines: new Set(["link:0", "link:1"]), nodes: new Set(["device:a", "device:b"]) });
+  });
+
+  it("picks out a selected line and its two ends", () => {
+    expect(focusOf(edges, "link:2")).toEqual({ lines: new Set(["link:2"]), nodes: new Set(["device:a", "device:b"]) });
+  });
+
+  it("picks out nothing for nothing, or for what has no lines", () => {
+    expect(focusOf(edges, null)).toBeNull();
+    expect(focusOf(edges, "area:x")).toBeNull();
   });
 });

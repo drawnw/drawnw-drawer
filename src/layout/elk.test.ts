@@ -286,3 +286,18 @@ describe("loose ? / ×", () => {
     expect(x("loose:unknown:1")).toBeLessThan(x("device:s"));
   });
 });
+
+describe("space between layers", () => {
+  const space = (n: number) => {
+    const devices = [{ id: "c", area: "a" }, ...Array.from({ length: n }, (_, i) => ({ id: `s${i}`, area: "a" }))];
+    const links = devices.slice(1).map((d) => ({ type: "cable", endpoints: [{ device: "c", interface: `p${d.id}` }, { device: d.id, interface: "up" }] }));
+    const tree = toElk(toGraph({ areas: [{ id: "a" }], devices, links }), emptyHints());
+    return Number(tree.children!.find((c) => c.id === "area:a")!.layoutOptions!["elk.layered.spacing.nodeNodeBetweenLayers"]);
+  };
+
+  it("grows with the lines leaving one device, one 0.75rem lane each", () => {
+    expect(space(2)).toBe(3.5 * 16);
+    expect(space(8)).toBe(9 * 0.75 * 16);
+    expect(space(40)).toBe(17 * 0.75 * 16);
+  });
+});

@@ -45,6 +45,8 @@ export interface LinkData extends Record<string, unknown> {
    * and how many share them.
    */
   lane?: { offset: number; of: number };
+  /** While a node or a line is picked out (focus): whether this line is one of its lines. */
+  focus?: "on" | "off";
 }
 export type FlowEdge = Edge<LinkData>;
 
@@ -253,4 +255,18 @@ export function laneOf(
     group.forEach((r, i) => out.set(r.key, { offset: i - (group.length - 1) / 2, of: group.length }));
   }
   return out;
+}
+
+/**
+ * What to pick out for `focus` (a node hovered or selected, or a selected line), so one can see
+ * which devices a device is joined to: the lines of the node (or the line itself),
+ * and the nodes at their other ends. Nothing for anything else (e.g. an area frame).
+ */
+export function focusOf(edges: { id: string; source: string; target: string }[], focus: string | null): { lines: Set<string>; nodes: Set<string> } | null {
+  if (focus === null) return null;
+  const line = edges.find((e) => e.id === focus);
+  if (line) return { lines: new Set([line.id]), nodes: new Set([line.source, line.target]) };
+  const mine = edges.filter((e) => e.source === focus || e.target === focus);
+  if (mine.length === 0) return null;
+  return { lines: new Set(mine.map((e) => e.id)), nodes: new Set(mine.map((e) => (e.source === focus ? e.target : e.source))) };
 }

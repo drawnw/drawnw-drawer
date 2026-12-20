@@ -9,7 +9,7 @@ const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __d
  * row): a part goes where it is dropped.
  */
 async function dropInto(page: Page, part: string, area: string) {
-  const frame = (await node(page, area).boundingBox())!;
+  const frame = await settledBox(page, area);
   let y = 48;
   for (const d of await page.locator(".react-flow__node-device").all()) {
     const b = await d.boundingBox();
@@ -17,7 +17,11 @@ async function dropInto(page: Page, part: string, area: string) {
       y = Math.max(y, b.y + b.height / 2 - frame.y);
     }
   }
-  await page.getByTestId(`part-${part}`).dragTo(node(page, area), { targetPosition: { x: frame.width - 12, y } });
+  // Onto the canvas at that point: the area there may be covered by a device.
+  const canvas = (await page.getByTestId("canvas").boundingBox())!;
+  await page.getByTestId(`part-${part}`).dragTo(page.getByTestId("canvas"), {
+    targetPosition: { x: frame.x + frame.width - 12 - canvas.x, y: frame.y + y - canvas.y },
+  });
 }
 
 /** The node's box once it has stopped moving (layout and viewport fitting are asynchronous). */
@@ -245,4 +249,22 @@ test("the grips do not cover the port names", async ({ page }) => {
     }
   }
   await page.screenshot({ path: "test-results/grips-labels.png" });
+});
+
+test("hovering a device picks out its lines and the devices they join", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-area").click();
+  for (let i = 0; i < 3; i++) await dropInto(page, "router", "area:area-1");
+  await expect(node(page, "device:router-3")).toBeVisible();
+  await drawLine(page, "device:router-1", "device:router-2");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  await node(page, "device:router-3").click();
+  await page.mouse.move(0, 0);
+
+  await node(page, "device:router-1").hover();
+  await expect(node(page, "device:router-2")).toHaveClass(/linked/);
+  await expect(node(page, "device:router-3")).not.toHaveClass(/linked/);
+  // router-3 is selected but has no lines: nothing is picked out once the mouse leaves.
+  await page.mouse.move(0, 0);
+  await expect(node(page, "device:router-2")).not.toHaveClass(/linked/);
 });

@@ -13,7 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Graph } from "@/diagram/graph";
 import { edgeTypes, nodeTypes } from "@/diagram/types";
-import type { FlowEdge, FlowNode } from "@/diagram/flow";
+import { type FlowEdge, type FlowNode, focusOf } from "@/diagram/flow";
 import { openFiles } from "@/io/open";
 import { type DropResult, dropNode } from "@/layout/drag";
 import { absoluteBox, type Box, type Positions } from "@/layout/elk";
@@ -22,6 +22,7 @@ import { Legend } from "@/panels/Legend";
 import { useDocumentStore } from "@/store/document";
 import { draggedPart, readPart } from "@/panels/partList";
 import { useUiStore } from "@/store/ui";
+import { cn } from "@/lib/utils";
 import { applyDrop, currentHints, deleteSelected, drawLine, dropPart, NEAR_REM, previewPart } from "./actions";
 import { T } from "./text";
 
@@ -104,15 +105,24 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
   // size and handles when it is given a new object without `measured`, and then cannot start a line
   // from it until its size changes; so the measurements are kept here and passed back.
   const [measured, setMeasured] = useState<ReadonlyMap<string, { width: number; height: number }>>(new Map());
+  // The node under the mouse, else the selected node or line, is picked out with what it is joined to.
+  const [hovered, setHovered] = useState<string | null>(null);
+  const selectedKey = useUiStore((s) => s.selected);
+  const focus = useMemo(() => focusOf(edges, drag ? null : (hovered ?? selectedKey)), [edges, drag, hovered, selectedKey]);
   const shown = useMemo(
     () =>
       nodes.map((n) => ({
         ...n,
         measured: measured.get(n.id),
         draggable: editing && draggable(n),
+        ...(focus?.nodes.has(n.id) ? { className: cn(n.className, "linked") } : {}),
         ...(drag?.id === n.id ? { position: drag.position } : {}),
       })) as FlowNode[],
-    [nodes, drag, editing, measured],
+    [nodes, drag, editing, measured, focus],
+  );
+  const shownEdges = useMemo(
+    () => (focus ? edges.map((e) => ({ ...e, data: { ...e.data, focus: focus.lines.has(e.id) ? ("on" as const) : ("off" as const) } })) : edges),
+    [edges, focus],
   );
   const dropOf = (event: MouseEvent | TouchEvent, n: Node): DropResult | null => {
     const abs = getInternalNode(n.id)?.internals.positionAbsolute;
@@ -200,7 +210,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     <div ref={pane} className="relative min-h-0 flex-1" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop} data-testid="canvas">
       <ReactFlow
         nodes={shown}
-        edges={edges}
+        edges={shownEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
@@ -215,6 +225,8 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
         deleteKeyCode={null}
         onConnectEnd={onConnectEnd}
         onNodeClick={(_, n) => select(n.id)}
+        onNodeMouseEnter={(_, n) => n.type !== "area" && setHovered(n.id)}
+        onNodeMouseLeave={() => setHovered(null)}
         onEdgeClick={(_, e) => select(e.id)}
         onPaneClick={() => select(null)}
         fitView

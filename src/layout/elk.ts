@@ -30,6 +30,17 @@ export const DEFAULT_METRICS: Metrics = { rem: 16, sizes: {} };
 // both the model order and the partitions inside the frames. Edges are drawn by React Flow, so
 // ELK only needs them to place nodes; a link between two frames is given to the innermost frame
 // (or the root) holding both, as a link between what holds each end there.
+/** The space between two rows of lines' horizontal parts (edges.tsx spreads them this far apart). */
+export const LANE_REM = 0.75;
+
+/**
+ * Space between layers for a container where at most `lines` lines leave one node (or frame):
+ * their horizontal parts run between the layers, one lane each.
+ */
+function betweenLayers(rem: number, lines: number): LayoutOptions {
+  return { "elk.layered.spacing.nodeNodeBetweenLayers": String(Math.max(3.5, (Math.min(lines, 16) + 1) * LANE_REM) * rem) };
+}
+
 function layered(rem: number): LayoutOptions {
   return {
     "elk.algorithm": "layered",
@@ -191,6 +202,14 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
     for (const f of framesOf(graph, n.key)) reach.set(f, Math.min(reach.get(f) ?? Infinity, dist.get(n.key) ?? 0));
   }
   const edgesIn = new Map<string, Map<string, ElkExtendedEdge>>([...nodesIn.keys()].map((k) => [k, new Map()]));
+  /** In each container, how many lines leave each of its nodes and frames (for the space between layers). */
+  const lines = new Map<string, Map<string, number>>();
+  const count = (where: string, key: string) => {
+    const m = lines.get(where) ?? new Map<string, number>();
+    m.set(key, (m.get(key) ?? 0) + 1);
+    lines.set(where, m);
+  };
+  const mostLines = (where: string) => Math.max(0, ...(lines.get(where)?.values() ?? []));
   for (const e of graph.edges) {
     const ca = chain(e.source);
     const cb = chain(e.target);
@@ -203,6 +222,8 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
     const nodesThere = a === e.source && b === e.target;
     // Layers are per container: compare them only between nodes in the same one.
     if (nodesThere && sameLayer(e.source, e.target)) continue;
+    count(where, a);
+    count(where, b);
     const [from, to] = nodesThere
       ? downward(e.source, e.target, dist, (k) => layerOf.get(k))
       : // Clouds (distance 0) go above the frames they connect, as is usual for network diagrams.
@@ -232,7 +253,7 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
         id: f,
         children: hinted ? atOrder(kids, layerOf) : kids,
         edges: [...edgesIn.get(f)!.values()],
-        layoutOptions: withPartitions(kids, { ...areaOpts, ...(hinted ? KEPT_ORDER : FREE_ORDER) }),
+        layoutOptions: withPartitions(kids, { ...areaOpts, ...(hinted ? KEPT_ORDER : FREE_ORDER), ...betweenLayers(metrics.rem, mostLines(f)) }),
       };
     });
     const leaves = nodes.map((n) => leaf(n, layerOf.get(n.key), metrics));
@@ -251,7 +272,7 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
     id: ROOT,
     children: atOrder(children, layerOf),
     edges: [...edgesIn.get(ROOT)!.values()],
-    layoutOptions: withPartitions(children, { ...layered(metrics.rem), ...KEPT_ORDER }),
+    layoutOptions: withPartitions(children, { ...layered(metrics.rem), ...KEPT_ORDER, ...betweenLayers(metrics.rem, mostLines(ROOT)) }),
   };
 }
 

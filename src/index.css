@@ -200,6 +200,13 @@
 }
 
 
+/* The nodes joined to the node picked out (hovered or selected), or the ends of a selected line. */
+.react-flow__node.linked > div {
+  outline: 0.125rem dashed var(--ring);
+  outline-offset: 0.125rem;
+  border-radius: 0.625rem;
+}
+
 /* Diagnostics: red for errors, yellow for warnings. */
 :root {
   --diag-error: #ce0000; /* Error */

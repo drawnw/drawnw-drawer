@@ -31,7 +31,7 @@ async function dragNode(page: Page, key: string, to: { x: number; y: number }) {
  * row): a part goes where it is dropped.
  */
 async function dropInto(page: Page, part: string, area: string) {
-  const frame = (await node(page, area).boundingBox())!;
+  const frame = await settledBox(page, area);
   let y = 48;
   for (const d of await page.locator(".react-flow__node-device").all()) {
     const b = await d.boundingBox();
@@ -39,7 +39,11 @@ async function dropInto(page: Page, part: string, area: string) {
       y = Math.max(y, b.y + b.height / 2 - frame.y);
     }
   }
-  await page.getByTestId(`part-${part}`).dragTo(node(page, area), { targetPosition: { x: frame.width - 12, y } });
+  // Onto the canvas at that point: the area there may be covered by a device.
+  const canvas = (await page.getByTestId("canvas").boundingBox())!;
+  await page.getByTestId(`part-${part}`).dragTo(page.getByTestId("canvas"), {
+    targetPosition: { x: frame.x + frame.width - 12 - canvas.x, y: frame.y + y - canvas.y },
+  });
 }
 
 async function setup(page: Page, areas: number) {

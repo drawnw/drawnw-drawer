@@ -109,12 +109,16 @@ const PORT_AT: Record<Side, React.CSSProperties> = {
   right: { left: "0", top: "100%" },
 };
 
-/** Padding of a name: apart from its neighbours, and off the node on the side it is on. */
+/**
+ * Padding of a name: apart from its neighbours, and off the node on the side it is on. Each takes
+ * at least 2.5rem along the top and bottom (1.5rem beside), so that a device with many lines is
+ * wider (taller) and its lines leave it apart from each other.
+ */
 const NAME_CLASS: Record<Side, string> = {
-  top: "px-[0.375em] pb-[0.25em]",
-  bottom: "px-[0.375em] pt-[0.25em]",
-  left: "pr-[0.375em] pt-[0.375em] pb-[0.25em]",
-  right: "pl-[0.375em] pt-[0.375em] pb-[0.25em]",
+  top: "min-w-[2.5rem] text-center px-[0.375em] pb-[0.25em]",
+  bottom: "min-w-[2.5rem] text-center px-[0.375em] pt-[0.25em]",
+  left: "min-h-[1.5rem] pr-[0.375em] pt-[0.375em] pb-[0.25em]",
+  right: "min-h-[1.5rem] pl-[0.375em] pt-[0.375em] pb-[0.25em]",
 };
 
 /**
