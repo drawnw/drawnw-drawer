@@ -301,3 +301,43 @@ describe("space between layers", () => {
     expect(space(40)).toBe(17 * 0.75 * 16);
   });
 });
+
+describe("rows of area frames", () => {
+  it("puts frames on the rows of their hints, inside a frame and at the top, with its devices", async () => {
+    const doc = {
+      areas: [{ id: "a" }, { id: "b" }, { id: "a1", parent: "a" }, { id: "a2", parent: "a" }],
+      devices: [{ id: "r", area: "a" }],
+    };
+    // b below a; in a, a1 beside r and a2 below them.
+    const hints: LayoutHints = {
+      areas: [],
+      nodes: {
+        "area:a": { order: 0, layer: 0 },
+        "area:b": { order: 1, layer: 1 },
+        "device:r": { order: 0, layer: 0 },
+        "area:a1": { order: 1, layer: 0 },
+        "area:a2": { order: 2, layer: 1 },
+      },
+    };
+    const { pos } = await layout(doc, hints);
+    const a = pos.get("area:a")!;
+    const b = pos.get("area:b")!;
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+    const r = pos.get("device:r")!;
+    const a1 = pos.get("area:a1")!;
+    const a2 = pos.get("area:a2")!;
+    expect(a1.x).toBeGreaterThan(r.x);
+    expect(a2.y).toBeGreaterThanOrEqual(Math.max(r.y + r.height, a1.y + a1.height));
+  });
+
+  it("keeps a line between two frames on one row out of ELK", () => {
+    const doc = {
+      areas: [{ id: "a" }, { id: "b" }],
+      devices: [{ id: "r", area: "a" }, { id: "s", area: "b" }],
+      links: [{ type: "cable", endpoints: [{ device: "r", interface: "e0" }, { device: "s", interface: "e0" }] }],
+    };
+    const rowed: LayoutHints = { areas: [], nodes: { "area:a": { order: 0, layer: 0 }, "area:b": { order: 1, layer: 0 } } };
+    expect(toElk(toGraph(doc), rowed).edges).toEqual([]);
+    expect(toElk(toGraph(doc), emptyHints()).edges).toHaveLength(1);
+  });
+});

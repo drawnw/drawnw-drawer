@@ -248,3 +248,25 @@ test("a part dragged from the parts list shows where it goes; just below a frame
   expect(placed.x).toBe(area.x);
   expect(placed.y).toBe(area.y);
 });
+
+test("an area dragged below another goes on a new row there", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("part-area").click();
+  await page.getByTestId("part-area").click();
+  const a1 = await settledBox(page, "area:area-1");
+  const a2 = await settledBox(page, "area:area-2");
+  expect(a2.y).toBe(a1.y);
+
+  // Grabbed by its top left corner, its corner put below area-1.
+  await page.mouse.move(a2.x + 8, a2.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(a1.x + 8, a1.y + a1.height + 40, { steps: 15 });
+  const marker = (await page.getByTestId("drop-marker").boundingBox())!;
+  expect(marker.width).toBeGreaterThan(marker.height);
+  await page.mouse.up();
+
+  await expect.poll(async () => (await settledBox(page, "area:area-2")).y).toBeGreaterThanOrEqual((await settledBox(page, "area:area-1")).y + a1.height);
+  // Still at the top (no parent), and the YAML is otherwise unchanged.
+  expect(await yaml(page)).not.toContain("parent:");
+  await page.screenshot({ path: "test-results/areas-stacked.png" });
+});

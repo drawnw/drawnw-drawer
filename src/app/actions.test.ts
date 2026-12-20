@@ -70,10 +70,14 @@ describe("actions", () => {
     expect(useDocumentStore.getState().layout.nodes).toEqual({ "device:router-1": { order: 0, layer: 0 } });
     expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
 
-    // A × outside every frame (at the top, alone): nothing saved changes, so no step is added.
+    // A × outside every frame, at the top: the area there gets its row, which is saved.
     dropPart({ kind: "none" }, g, positions, { x: 500, y: 500 }, 16);
-    expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);
+    expect(useDocumentStore.getState().layout.nodes["area:area-1"]).toEqual({ order: 0, layer: 0 });
+    expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 2);
     expect(Object.keys(ui().looseAreas)).toEqual([key]);
+    // Another there changes nothing saved: no step is added.
+    dropPart({ kind: "none" }, g, positions, { x: 500, y: 500 }, 16);
+    expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 2);
 
     // Connected, it is no longer loose: its area and hints go.
     drawLine(graph(), "device:router-1", key);
@@ -147,8 +151,8 @@ describe("actions", () => {
     drawLine(graph(), "device:router-1", "device:router-2", positions);
     expect(doc().links).toHaveLength(1);
     expect(useDocumentStore.getState().layout).toEqual({
-      areas: ["area-1"],
-      nodes: { "device:router-1": { order: 0, layer: 0 }, "device:router-2": { order: 1, layer: 0 } },
+      areas: [],
+      nodes: { "device:router-1": { order: 0, layer: 0 }, "device:router-2": { order: 1, layer: 0 }, "area:area-1": { order: 0, layer: 0 } },
     });
     // The line and the hints are one step.
     expect(useDocumentStore.temporal.getState().pastStates.length).toBe(before + 1);

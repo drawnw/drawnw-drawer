@@ -30,3 +30,11 @@ describe("loose hints", () => {
     expect(withLooseHints(document, {})).toBe(document);
   });
 });
+
+describe("renameHints for areas", () => {
+  it("moves an area's row hint to its new id, and its place in the old order", () => {
+    const hints = { areas: ["hq", "br"], nodes: { "area:hq": { order: 0, layer: 1 } } };
+    expect(renameHints(hints, "area", "hq", "honsha", true)).toEqual({ areas: ["honsha", "br"], nodes: { "area:honsha": { order: 0, layer: 1 } } });
+    expect(renameHints(hints, "area", "hq", "br", false)).toEqual({ areas: ["br"], nodes: {} });
+  });
+});

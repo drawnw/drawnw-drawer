@@ -80,16 +80,34 @@ describe("dropNode", () => {
     expect((applyOps(d, r.ops) as typeof d).devices[0]).toEqual({ id: "r" });
   });
 
-  it("reorders area frames", () => {
+  it("moves area frames left / right on their row, among the clouds' rows at the top", () => {
     // Left edges at x = -50 / 900, the pointer outside every frame.
     const areas = (key: string, x: number) => dropNode(doc, graph, positions, emptyHints(), key, { x, y: 300 }, { x, y: 100 })!;
-    expect(areas("area:b", -50).hints.areas).toEqual(["b", "a"]);
+    const rowed = {
+      "cloud:c1": { order: 0, layer: 0 },
+      "cloud:c2": { order: 1, layer: 0 },
+      "area:b": { order: 2, layer: 1 },
+      "area:a": { order: 3, layer: 1 },
+    };
+    expect(areas("area:b", -50).hints.nodes).toEqual(rowed);
     expect(areas("area:b", -50).ops).toEqual([]);
-    expect(areas("area:a", 900).hints.areas).toEqual(["b", "a"]);
+    expect(areas("area:a", 900).hints.nodes).toEqual(rowed);
   });
 
-  it("reorders clouds", () => {
-    expect(drop("cloud:c2", 0, 30).hints.nodes).toEqual({ "cloud:c2": { order: 0, layer: 0 }, "cloud:c1": { order: 1, layer: 0 } });
+  it("moves an area frame below another, on a new row", () => {
+    const r = dropNode(doc, graph, positions, emptyHints(), "area:b", { x: 0, y: 650 }, { x: 0, y: 600 })!;
+    expect(r.hints.nodes).toMatchObject({ "area:a": { layer: 1 }, "area:b": { layer: 2 } });
+    // A new row is marked by a horizontal bar.
+    expect(r.marker).toMatchObject({ frame: null, height: 4 });
+  });
+
+  it("reorders clouds (the frames keep their row below)", () => {
+    expect(drop("cloud:c2", 0, 30).hints.nodes).toEqual({
+      "cloud:c2": { order: 0, layer: 0 },
+      "cloud:c1": { order: 1, layer: 0 },
+      "area:a": { order: 2, layer: 1 },
+      "area:b": { order: 3, layer: 1 },
+    });
   });
 
   it("keeps hints of other frames", () => {
@@ -120,7 +138,9 @@ describe("dropNode", () => {
     ]);
     const r = dropNode(d, toGraph(d), pos, { areas: ["b", "a"], nodes: {} }, "area:a2", { x: 0, y: 150 }, { x: 10, y: 50 })!;
     expect(r.ops).toEqual([]);
-    expect(r.hints.areas).toEqual(["b", "a", "a2", "a1"]);
+    expect(r.hints.nodes).toEqual({ "area:a2": { order: 0, layer: 0 }, "area:a1": { order: 1, layer: 0 } });
+    // The old order of the top frames (from an old layout file) is kept for them.
+    expect(r.hints.areas).toEqual(["b", "a"]);
   });
 
   describe("moving an area into another frame", () => {
@@ -153,20 +173,26 @@ describe("dropNode", () => {
     it("sets the parent to the frame under the pointer, placed among its frames by the left edge", () => {
       const r = move("area:a2", { x: 720, y: 200 }, { x: 750, y: 20 });
       expect(parentOf(r, 3)).toBe("b");
-      expect(r.hints.areas).toEqual(["a2", "b1"]);
+      expect(r.hints.nodes).toEqual({ "area:a2": { order: 0, layer: 0 }, "area:b1": { order: 1, layer: 0 } });
       expect(r.marker.frame).toBe("area:b");
     });
 
     it("goes into the innermost frame", () => {
       const r = move("area:b1", { x: 50, y: 100 }, { x: 60, y: 100 });
       expect(parentOf(r, 5)).toBe("a11");
-      expect(r.hints.areas).toEqual(["b1"]);
+      expect(r.hints.nodes).toEqual({ "area:b1": { order: 0, layer: 0 } });
     });
 
     it("removes the parent outside every frame, and in the unassigned frame", () => {
       const out = move("area:a1", { x: -300, y: 200 }, { x: -280, y: 20 });
       expect((applyOps(d, out.ops) as typeof d).areas[1]).toEqual({ id: "a1" });
-      expect(out.hints.areas).toEqual(["a1", "a", "b"]);
+      // At the top, left of a and b; the unassigned frame below them.
+      expect(out.hints.nodes).toEqual({
+        "area:a1": { order: 0, layer: 0 },
+        "area:a": { order: 1, layer: 0 },
+        "area:b": { order: 2, layer: 0 },
+        "area:?": { order: 3, layer: 1 },
+      });
       expect(out.marker.frame).toBeNull();
       expect(parentOf(move("area:a1", { x: 20, y: 600 }, { x: 50, y: 600 }), 1)).toBeUndefined();
     });
@@ -177,9 +203,10 @@ describe("dropNode", () => {
       expect(move("area:a1", { x: 40, y: 300 }, { x: 200, y: 300 }).ops).toEqual([]);
     });
 
-    it("keeps the order of the frames it left", () => {
+    it("keeps the old order of the frames it left", () => {
       const r = move("area:a2", { x: 1250, y: 200 }, { x: 1250, y: 20 }, { areas: ["a2", "a1", "b1"], nodes: {} });
-      expect(r.hints.areas).toEqual(["a1", "b1", "a2"]);
+      expect(r.hints.nodes).toEqual({ "area:b1": { order: 0, layer: 0 }, "area:a2": { order: 1, layer: 0 } });
+      expect(r.hints.areas).toEqual(["a1"]);
     });
   });
 
@@ -207,15 +234,17 @@ describe("dropNode", () => {
       expect(into.loose).toEqual({ key: "loose:none:2", area: "b" });
       expect(into.marker.frame).toBe("area:b");
       expect(into.hints.nodes).toMatchObject({ "device:u": { layer: 0 }, "loose:none:2": { layer: 0 } });
-      // Out of a, at the top: lined up with the clouds and the other loose ones.
+      // Out of a, at the top: lined up with the clouds and the other loose ones (the frames below).
       const out = move("loose:unknown:1", 600, 30);
       expect(out.loose).toEqual({ key: "loose:unknown:1", area: undefined });
       expect(out.marker.frame).toBeNull();
-      expect(out.hints.nodes).toEqual({
+      expect(out.hints.nodes).toMatchObject({
         "cloud:c1": { order: 0, layer: 0 },
         "cloud:c2": { order: 1, layer: 0 },
         "loose:none:2": { order: 2, layer: 0 },
         "loose:unknown:1": { order: 3, layer: 0 },
+        "area:a": { layer: 1 },
+        "area:b": { layer: 1 },
       });
     });
 
@@ -256,7 +285,7 @@ describe("frameNear", () => {
 });
 
 describe("freezeHints", () => {
-  it("keeps the rows and order of every frame (and the top) and the order of the frames, as they are seen", () => {
+  it("keeps the rows and order of every frame (and the top), frames included, as they are seen", () => {
     const g = toGraph(doc, ["loose:none:1"], { "loose:none:1": "a" });
     const pos = new Map([...positions, ["loose:none:1", box(300, 60, 40, 40)]]);
     const hints = freezeHints(g, pos, { areas: ["gone"], nodes: { "device:gone": { order: 3 } } });
@@ -270,11 +299,14 @@ describe("freezeHints", () => {
       "device:u": { order: 0, layer: 0 },
       "cloud:c1": { order: 0, layer: 0 },
       "cloud:c2": { order: 1, layer: 0 },
+      // The frames on the row below the clouds.
+      "area:a": { order: 2, layer: 1 },
+      "area:b": { order: 3, layer: 1 },
     });
-    expect(hints.areas).toEqual(["gone", "a", "b"]);
+    expect(hints.areas).toEqual(["gone"]);
   });
 
-  it("orders frames among their siblings", () => {
+  it("puts frames on the rows of the frame they are in", () => {
     const d = { areas: [{ id: "a" }, { id: "a1", parent: "a" }, { id: "a2", parent: "a" }, { id: "b" }] };
     const pos = new Map([
       ["area:a", box(500, 0, 400, 300)],
@@ -282,6 +314,11 @@ describe("freezeHints", () => {
       ["area:a2", box(20, 40, 100, 100)],
       ["area:b", box(0, 0, 200, 200)],
     ]);
-    expect(freezeHints(toGraph(d), pos, { areas: [], nodes: {} }).areas).toEqual(["b", "a", "a2", "a1"]);
+    expect(freezeHints(toGraph(d), pos, { areas: [], nodes: {} }).nodes).toEqual({
+      "area:b": { order: 0, layer: 0 },
+      "area:a": { order: 1, layer: 0 },
+      "area:a2": { order: 0, layer: 0 },
+      "area:a1": { order: 1, layer: 0 },
+    });
   });
 });

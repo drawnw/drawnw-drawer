@@ -145,6 +145,11 @@ export function layers(graph: Graph, hints: LayoutHints): Map<string, number> {
     const layer = hints.nodes[n.key]?.layer;
     if (placedByHints(n) && layer !== undefined) out.set(n.key, layer);
   }
+  // Area frames have rows like devices.
+  for (const a of graph.areas) {
+    const layer = hints.nodes[a.key]?.layer;
+    if (layer !== undefined) out.set(a.key, layer);
+  }
   for (const e of graph.edges) {
     for (const [end, other] of [[e.source, e.target], [e.target, e.source]] as const) {
       const n = graph.nodes.find((x) => x.key === end);
@@ -194,7 +199,6 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
    */
   const sameLayer = (a: string, b: string) => layerOf.get(a) !== undefined && layerOf.get(a) === layerOf.get(b);
 
-  const clouds = new Set(graph.nodes.filter((n) => n.kind === "cloud").map((n) => n.key));
   const dist = distances(graph);
   /** A frame is as far out as its nearest node. */
   const reach = new Map<string, number>(dist);
@@ -221,13 +225,15 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
     const b = cb[i]!;
     const nodesThere = a === e.source && b === e.target;
     // Layers are per container: compare them only between nodes in the same one.
-    if (nodesThere && sameLayer(e.source, e.target)) continue;
+    // Two nodes (or frames) put on the same row stay side by side: the line is not given to ELK.
+    if (sameLayer(a, b)) continue;
     count(where, a);
     count(where, b);
     const [from, to] = nodesThere
       ? downward(e.source, e.target, dist, (k) => layerOf.get(k))
-      : // Clouds (distance 0) go above the frames they connect, as is usual for network diagrams.
-        downward(a, b, reach, (k) => (clouds.has(k) ? layerOf.get(k) : undefined));
+      : // Clouds (distance 0) go above the frames they connect, as is usual for network diagrams;
+        // frames (and clouds) put on rows by a drag follow their rows.
+        downward(a, b, reach, (k) => layerOf.get(k));
     const id = nodesThere ? e.key : `${from}>${to}`;
     const list = edgesIn.get(where)!;
     if (!list.has(id) && !list.has(`${to}>${from}`)) list.set(id, { id, sources: [from], targets: [to] });
@@ -249,21 +255,30 @@ export function toElk(graph: Graph, hints: LayoutHints, metrics: Metrics = DEFAU
       const own = nodesIn.get(f)!;
       // Kept as dragged once a node or a frame in it has been moved; otherwise ELK cuts crossings.
       const hinted = own.some((n) => hints.nodes[n.key]?.order !== undefined) || framesIn.get(f)!.some((c) => hasAreaHint(c));
+      const layer = layerOf.get(f);
       return {
         id: f,
         children: hinted ? atOrder(kids, layerOf) : kids,
         edges: [...edgesIn.get(f)!.values()],
-        layoutOptions: withPartitions(kids, { ...areaOpts, ...(hinted ? KEPT_ORDER : FREE_ORDER), ...betweenLayers(metrics.rem, mostLines(f)) }),
+        layoutOptions: {
+          ...withPartitions(kids, { ...areaOpts, ...(hinted ? KEPT_ORDER : FREE_ORDER), ...betweenLayers(metrics.rem, mostLines(f)) }),
+          // The frame's own row among its siblings.
+          ...(layer !== undefined ? { "elk.partitioning.partition": String(layer) } : {}),
+        },
       };
     });
     const leaves = nodes.map((n) => leaf(n, layerOf.get(n.key), metrics));
     // At the top, frames come before the clouds and the rest (as before nesting); inside a frame,
-    // its devices before the frames in it.
-    return key === ROOT ? [...frameKids, ...leaves] : [...leaves, ...frameKids];
+    // its devices before the frames in it. Once dragged, devices and frames are in their hints' order.
+    const kids = key === ROOT ? [...frameKids, ...leaves] : [...leaves, ...frameKids];
+    if (!kids.some((k) => hints.nodes[k.id]?.order !== undefined)) return kids;
+    const pos = new Map(kids.map((k, i) => [k.id, i]));
+    const cmp = byHint(hints, (k) => pos.get(k)!);
+    return [...kids].sort((x, y) => cmp(x.id, y.id));
   };
   const hasAreaHint = (key: string) => {
     const a = graph.areas.find((x) => x.key === key);
-    return a?.id !== undefined && hints.areas.includes(a.id);
+    return hints.nodes[key]?.order !== undefined || (a?.id !== undefined && hints.areas.includes(a.id));
   };
 
   const children = build(ROOT);

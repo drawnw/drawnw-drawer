@@ -33,6 +33,22 @@ export interface DropResult {
 /** A "?" / "×" placed from the parts list and not connected yet. */
 const isLoose = (n: GraphNode) => isPlaceholder(n) && n.link < 0;
 
+/**
+ * What is lined up in a frame (or at the top, `container` undefined) besides `except`, with their
+ * absolute boxes: its devices, loose "?" / "×" and frames (and at the top, the clouds). They share
+ * the frame's rows.
+ */
+function siblings(graph: Graph, positions: Positions, container: string | undefined, except: string): { key: string; box: Box }[] {
+  const keys = [
+    ...graph.nodes.filter((n) => (n.kind === "device" || n.kind === "cloud" || isLoose(n)) && containerOf(graph, n.key) === container).map((n) => n.key),
+    ...graph.areas.filter((a) => a.parent === container).map((a) => a.key),
+  ];
+  return keys.flatMap((k) => {
+    const box = k !== except ? absoluteBox(graph, positions, k) : undefined;
+    return box ? [{ key: k, box }] : [];
+  });
+}
+
 const centre = (b: Box): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
 /** Thickness of the drop indicator. */
@@ -169,14 +185,7 @@ export function dropNode(
     const frame = hit !== null && hit !== UNASSIGNED ? hit : undefined;
     const area = frame !== undefined ? graph.areas.find((a) => a.key === frame)?.id : undefined;
     if (frame !== undefined && area === undefined) return null;
-    const members = graph.nodes
-      .filter((n) => n.key !== key && (frame !== undefined ? n.kind === "device" || isLoose(n) : n.kind === "cloud" || isLoose(n)))
-      .filter((n) => containerOf(graph, n.key) === frame)
-      .flatMap((n) => {
-        const b = absoluteBox(graph, positions, n.key);
-        return b ? [{ key: n.key, box: b }] : [];
-      });
-    const { nodes, marker } = arrange(members, key, box, point);
+    const { nodes, marker } = arrange(siblings(graph, positions, frame, key), key, box, point);
     return {
       hints: { ...hints, nodes: { ...hints.nodes, ...nodes } },
       ops: [],
@@ -195,25 +204,13 @@ export function dropNode(
       else if (target?.id !== undefined) ops.push(...setField(doc, ["devices", node.index, "area"], target.id));
       else return null;
     }
-    const members = graph.nodes
-      // The loose "?" / "×" in the frame are lined up with its devices.
-      .filter((n) => (n.kind === "device" || isLoose(n)) && containerOf(graph, n.key) === frame && n.key !== key)
-      .flatMap((n) => {
-        const b = absoluteBox(graph, positions, n.key);
-        return b ? [{ key: n.key, box: b }] : [];
-      });
-    const { nodes, marker } = arrange(members, key, box, point);
+    // Lined up with the loose "?" / "×" and the frames in that frame too.
+    const { nodes, marker } = arrange(siblings(graph, positions, frame, key), key, box, point);
     return { hints: { ...hints, nodes: { ...hints.nodes, ...nodes } }, ops, marker: { frame, ...marker } };
   }
 
   if (node.kind === "cloud") {
-    const members = graph.nodes
-      .filter((n) => (n.kind === "cloud" || (isLoose(n) && containerOf(graph, n.key) === undefined)) && n.key !== key)
-      .flatMap((n) => {
-        const b = positions.get(n.key);
-        return b ? [{ key: n.key, box: b }] : [];
-      });
-    const { nodes, marker } = arrange(members, key, box, point);
+    const { nodes, marker } = arrange(siblings(graph, positions, undefined, key), key, box, point);
     return { hints: { ...hints, nodes: { ...hints.nodes, ...nodes } }, ops: [], marker: { frame: null, ...marker } };
   }
   return null;
@@ -233,7 +230,8 @@ function areaTarget(graph: Graph, positions: Positions, key: string, pointer: Po
 
 /**
  * A frame dropped in another frame moves into it (its `parent` changes; outside every frame it has
- * none). Among the frames it lands with, its place is by its left edge.
+ * none). There it goes on a row (or a new row) and at a place among the devices and frames, like a
+ * device: across by its left edge, up and down by its middle.
  */
 function dropArea(
   doc: unknown,
@@ -254,19 +252,9 @@ function dropArea(
     if (parent !== undefined && target?.id === undefined) return null;
     ops.push(...setField(doc, ["areas", area.index, "parent"], target?.id));
   }
-  const others = graph.areas
-    .filter((a) => a.key !== UNASSIGNED && a.key !== key && a.id !== undefined && a.parent === parent && positions.has(a.key))
-    .map((a) => ({ id: a.id!, box: absoluteBox(graph, positions, a.key)! }))
-    .sort((a, b) => centre(a.box).x - centre(b.box).x);
-  const index = others.filter((f) => centre(f.box).x < point.x).length;
-  const order = [...others.slice(0, index).map((f) => f.id), area.id, ...others.slice(index).map((f) => f.id)];
-  // Frames elsewhere keep their place in the hints.
-  const areas = [...hints.areas.filter((id) => !order.includes(id)), ...order];
-  const left = others[index - 1]?.box;
-  const right = others[index]?.box;
-  const x = left ? left.x + left.width + 20 : right ? right.x - 20 : point.x;
-  const y = (left ?? right)?.y ?? box.y;
-  return { hints: { ...hints, areas }, ops, marker: { frame: parent ?? null, ...vertical(x, y, (left ?? right ?? box).height) } };
+  // Like a device: on a row of the frame it goes into (with its devices and frames), at its place.
+  const { nodes, marker } = arrange(siblings(graph, positions, parent, key), key, box, point);
+  return { hints: { ...hints, areas: withoutRowed(hints.areas, graph, nodes), nodes: { ...hints.nodes, ...nodes } }, ops, marker: { frame: parent ?? null, ...marker } };
 }
 
 /**
@@ -289,8 +277,8 @@ export function dropNew(
 
 /**
  * The hints that keep everything where it is now (only a drag moves things): in
- * each frame (and at the top), the rows and order of the devices, clouds and loose "?" / "×" as
- * they are seen, and the order of the frames among their siblings. Taken before a change that
+ * each frame (and at the top), the rows and order of the devices, clouds, loose "?" / "×" and
+ * frames as they are seen. Taken before a change that
  * would otherwise lay things out again, such as a new line.
  */
 export function freezeHints(graph: Graph, positions: Positions, hints: LayoutHints): LayoutHints {
@@ -302,6 +290,11 @@ export function freezeHints(graph: Graph, positions: Positions, hints: LayoutHin
     const c = containerOf(graph, n.key);
     groups.set(c, [...(groups.get(c) ?? []), { key: n.key, box }]);
   }
+  // Frames are on the rows of the frame they are in, with its devices.
+  for (const a of graph.areas) {
+    const box = absoluteBox(graph, positions, a.key);
+    if (box) groups.set(a.parent, [...(groups.get(a.parent) ?? []), { key: a.key, box }]);
+  }
   const nodes: LayoutHints["nodes"] = { ...hints.nodes };
   for (const members of groups.values()) {
     let order = 0;
@@ -309,13 +302,13 @@ export function freezeHints(graph: Graph, positions: Positions, hints: LayoutHin
       for (const m of r) nodes[m.key] = { order: order++, layer };
     });
   }
-  // Frames among their siblings, left to right.
-  const siblings = new Map<string | undefined, { id: string; x: number }[]>();
-  for (const a of graph.areas) {
-    const box = absoluteBox(graph, positions, a.key);
-    if (a.key === UNASSIGNED || a.id === undefined || !box) continue;
-    siblings.set(a.parent, [...(siblings.get(a.parent) ?? []), { id: a.id, x: box.x }]);
-  }
-  const ordered = [...siblings.values()].flatMap((list) => list.sort((p, q) => p.x - q.x).map((f) => f.id));
-  return { areas: [...hints.areas.filter((id) => !ordered.includes(id)), ...ordered], nodes };
+  return { areas: withoutRowed(hints.areas, graph, nodes), nodes };
+}
+
+/**
+ * The old order of frames (`areas`, by id, from layout files of before frames had rows) without
+ * the frames that now have row hints of their own.
+ */
+function withoutRowed(areas: string[], graph: Graph, nodes: LayoutHints["nodes"]): string[] {
+  return areas.filter((id) => !graph.areas.some((a) => a.id === id && nodes[a.key] !== undefined));
 }

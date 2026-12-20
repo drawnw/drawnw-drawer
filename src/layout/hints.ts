@@ -6,9 +6,12 @@ export interface NodeHint {
 }
 
 export interface LayoutHints {
-  /** Order of the area frames among those in the same frame (or at the top), by area id. */
+  /**
+   * Order of the area frames among those in the same frame (or at the top), by area id: from
+   * layout files of before frames had rows. A frame with a hint in `nodes` follows that instead.
+   */
   areas: string[];
-  /** Hints per element key. */
+  /** Hints per element key: devices, clouds and area frames. */
   nodes: Record<string, NodeHint>;
 }
 
@@ -50,11 +53,11 @@ export function renameHints(
   unique: boolean,
 ): LayoutHints {
   if (oldId === newId) return hints;
-  if (kind === "area") {
-    if (!hints.areas.includes(oldId)) return hints;
+  if (kind === "area" && hints.areas.includes(oldId)) {
     const areas = unique ? hints.areas.map((s) => (s === oldId ? newId : s)) : hints.areas.filter((s) => s !== oldId);
-    return { ...hints, areas };
+    hints = { ...hints, areas };
   }
+  // Areas have row hints by key too, like devices and clouds.
   const oldKey = `${kind}:${oldId}`;
   const hint = hints.nodes[oldKey];
   if (hint === undefined) return hints;
