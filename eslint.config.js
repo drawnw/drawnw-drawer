@@ -5,6 +5,23 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+// Layers: what each may not import. A lower layer does not import another one.
+const DIRS = ["app", "panels", "components", "lib", "usecase", "kinds", "view", "placement", "layout", "diagram", "io", "core", "store", "shared", "model"];
+const UI = ["app", "panels", "components", "lib"];
+const except = (allowed) => DIRS.filter((d) => !allowed.includes(d));
+/** Forbids imports of the given directories, by `@/dir` or by a relative path. */
+function forbid(files, dirs, why) {
+  return {
+    files,
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [{ regex: `^(@/|(\\.\\./)+)(${dirs.join("|")})(/|$)`, message: why }] }],
+    },
+  };
+}
+// The old layout code (layout/, diagram/, io/, store/, app/, panels/) is replaced later;
+// until then, only the new files in those directories are checked.
+const NEW_LAYOUT = [];
+
 export default defineConfig([
   globalIgnores(["dist", "test-results", "playwright-report"]),
   {
@@ -17,6 +34,12 @@ export default defineConfig([
     ],
     languageOptions: { globals: { ...globals.browser } },
   },
+  forbid(["src/shared/**"], except(["model"]), "shared/ holds types only, on model/ at most"),
+  forbid(["src/kinds/**", "src/view/**", "src/placement/**"], except(["shared", "model"]), "A lower layer uses shared/ and model/ only"),
+  forbid(["src/core/**"], except(["shared"]), "core/ uses shared/ only"),
+  ...(NEW_LAYOUT.length > 0 ? [forbid(NEW_LAYOUT, except(["shared"]), "layout/ uses shared/ only")] : []),
+  forbid(["src/usecase/scene/**"], [...UI, "usecase/command", "command", "diagram", "io", "core"], "usecase/scene/ draws: it does not change the state, nor use commands"),
+  forbid(["src/usecase/command/**"], UI, "usecase/ does not use the screen"),
   {
     // shadcn/ui components export variants next to components.
     files: ["src/components/ui/**"],
