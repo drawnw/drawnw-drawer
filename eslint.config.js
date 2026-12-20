@@ -21,6 +21,7 @@ function forbid(files, dirs, why) {
 // The old layout code (layout/, diagram/, io/, store/, app/, panels/) is replaced later;
 // until then, only the new files in those directories are checked.
 const NEW_LAYOUT = ["src/layout/frames.ts", "src/layout/arrange.ts", "src/layout/coords.ts", "src/layout/layout.test.ts"];
+const NEW_STORE = ["src/store/workspace.ts", "src/store/session.ts", "src/store/workspace.test.ts"];
 
 export default defineConfig([
   globalIgnores(["dist", "test-results", "playwright-report"]),
@@ -38,6 +39,7 @@ export default defineConfig([
   ...["kinds", "view", "placement"].map((d) => forbid([`src/${d}/**`], except([d, "shared", "model"]), "A lower layer uses shared/ and model/ only")),
   forbid(["src/core/**"], except(["core", "shared"]), "core/ uses shared/ only"),
   ...(NEW_LAYOUT.length > 0 ? [forbid(NEW_LAYOUT, except(["layout", "shared"]), "layout/ uses shared/ only")] : []),
+  forbid(NEW_STORE, except(["store", "shared", "model"]), "store/ uses shared/ and model/ only"),
   forbid(["src/usecase/scene/**"], [...UI, "usecase/command", "command", "diagram", "io", "core"], "usecase/scene/ draws: it does not change the state, nor use commands"),
   forbid(["src/usecase/command/**"], UI, "usecase/ does not use the screen"),
   {
