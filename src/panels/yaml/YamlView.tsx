@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useDiagnosticsStore } from "@/store/diagnostics";
 import { useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
-import { factsText, viewFiles, type ViewFile } from "@/usecase/command/files";
+import { factsText, fileNameOf, viewFiles, type ViewFile } from "@/usecase/command/files";
 import { remoteElk } from "@/usecase/scene";
 import { monaco } from "./monaco";
 
@@ -15,7 +15,6 @@ function useViewFiles(): ViewFile[] {
   const facts = useWorkspace((s) => s.facts);
   const views = useWorkspace((s) => s.views);
   const loose = useSession((s) => s.loose);
-  const fileName = useWorkspace((s) => s.fileName);
   const [files, setFiles] = useState<ViewFile[]>([]);
   useEffect(() => {
     let current = true;
@@ -26,14 +25,14 @@ function useViewFiles(): ViewFile[] {
     return () => {
       current = false;
     };
-  }, [facts, views, loose, fileName]);
+  }, [facts, views, loose]);
   return files;
 }
 
 export default function YamlView() {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const factsName = useWorkspace((s) => s.fileName);
+  const factsName = useWorkspace((s) => fileNameOf(s.facts));
   const factsYaml = useWorkspace((s) => factsText(s));
   const files = useViewFiles();
   // The file shown: the drawnw file (null) or a view's (its id).

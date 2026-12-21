@@ -7,17 +7,42 @@ import { toYaml } from "@/core/yaml";
 import { coreClient } from "@/core/client";
 import { downloadEach, downloadZip, type Entry, readFiles } from "@/io/entries";
 import type { Elk } from "@/layout/frames";
-import { emptyDocument, isObject, str } from "@/model/draft";
+import { emptyDocument, isObject, labelOf, str } from "@/model/draft";
 import { isViewValue, newView, readView } from "@/view/read";
 import { writeView } from "@/view/write";
 import { looseOf, useSession } from "@/store/session";
-import { factsUnchanged, NEW_FILE_NAME, type Source, useWorkspace, type WorkspaceState } from "@/store/workspace";
+import { factsUnchanged, type Source, useWorkspace, type WorkspaceState } from "@/store/workspace";
 import { planOf } from "../scene";
 import { isLooseKey } from "./cells";
 import { nextViewId } from "./views";
 
-/** The name of a new drawnw file. */
-export const NEW_NAME = NEW_FILE_NAME;
+/** How long the name part of a drawnw file's name may be, in UTF-8 bytes (view files add their title to it). */
+const NAME_BYTES = 100;
+
+/** A name as a part of a file name: characters file names cannot have become `_`. */
+// eslint-disable-next-line no-control-regex
+const safe = (title: string) => title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim() || "_";
+
+/** `text` cut to at most `bytes` UTF-8 bytes, at a character's end. */
+function cut(text: string, bytes: number): string {
+  const encoder = new TextEncoder();
+  let out = "";
+  for (const ch of text) {
+    if (encoder.encode(out + ch).length > bytes) break;
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * The drawnw file's name: always from the network's `name` (else its `id`, else
+ * "network"), whatever the file opened was called. Characters file names cannot have become `_`;
+ * the name is cut to NAME_BYTES.
+ */
+export function fileNameOf(facts: unknown): string {
+  const network = isObject(facts) ? facts.network : undefined;
+  return `${cut(safe(labelOf(network) ?? "network"), NAME_BYTES).trim() || "network"}.drawnw.yaml`;
+}
 
 /** Why a file was not used. */
 export type Problem =
@@ -88,7 +113,7 @@ export async function openEntries(entries: readonly Entry[], parse: (text: strin
   if (!facts) {
     // Views of the drawnw file open.
     // Named by the name as opened, or as changed.
-    const names = [ws.source?.name, ws.fileName].filter((n): n is string => n !== undefined);
+    const names = [ws.source?.name, fileNameOf(ws.facts)].filter((n): n is string => n !== undefined);
     const added: View[] = [];
     for (const v of views) {
       const source = str((v.value as Record<string, unknown>).source) ?? "";
@@ -130,24 +155,10 @@ export function factsText(s: Pick<WorkspaceState, "facts" | "source">): string {
   return s.source && factsUnchanged(s) ? s.source.text : toYaml(s.facts);
 }
 
-/**
- * Changes the drawnw file's name: the files are written under it, the view files are
- * named by it and their `source` says it. Without `.yaml` / `.yml`, `.drawnw.yaml` is added;
- * characters file names cannot have (a folder's `/` too) become `_`. Returns false for an empty name.
- */
-export function renameFile(input: string): boolean {
-  // eslint-disable-next-line no-control-regex
-  let name = input.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
-  if (name === "") return false;
-  if (!/\.ya?ml$/i.test(name)) name = `${name}.drawnw.yaml`;
-  useWorkspace.getState().setFileName(name);
-  return true;
-}
-
 /** Starts a new drawnw file, with a view of everything. */
 export function newWorkspace(): void {
   const facts = emptyDocument();
-  const view = newView(nextViewId([]), NEW_NAME, defaultTitle(facts));
+  const view = newView(nextViewId([]), fileNameOf(facts), defaultTitle(facts));
   useWorkspace.getState().reset(facts, null, [view]);
   const session = useSession.getState();
   session.clear();
@@ -163,10 +174,6 @@ export function losesComments(): boolean {
 /** The drawnw file's name without `.drawnw.yaml` / `.yaml` / `.yml`. */
 export const stemOf = (name: string) => name.replace(/(\.drawnw)?\.ya?ml$/i, "");
 
-/** A title as a part of a file name: characters file names cannot have become `_`. */
-// eslint-disable-next-line no-control-regex
-const safe = (title: string) => title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim() || "_";
-
 /** A view's file as it would be written. */
 export interface ViewFile extends Entry {
   /** The view's id. */
@@ -181,7 +188,7 @@ export interface ViewFile extends Entry {
 export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
   const s = useWorkspace.getState();
   const session = useSession.getState();
-  const name = s.fileName;
+  const name = fileNameOf(s.facts);
   const stem = stemOf(name);
   const out: ViewFile[] = [];
   const used = new Set([name]);
@@ -208,7 +215,7 @@ export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
 export async function filesToSave(elk: Elk): Promise<Entry[]> {
   const s = useWorkspace.getState();
   const views = await viewFiles(elk);
-  return [{ path: s.fileName, text: factsText(s) }, ...views.map(({ path, text }) => ({ path, text }))];
+  return [{ path: fileNameOf(s.facts), text: factsText(s) }, ...views.map(({ path, text }) => ({ path, text }))];
 }
 
 /** Saves: each file downloaded in turn, or all in one ZIP. No question is asked. */

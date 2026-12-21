@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { unzip, zip } from "@/io/entries";
 import { useSession } from "@/store/session";
-import { isDirty, useWorkspace } from "@/store/workspace";
+import { undoStep, useWorkspace } from "@/store/workspace";
+import { setField } from "@/model/ops";
 import { planOf } from "../scene";
-import { filesToSave, losesComments, newWorkspace, openEntries, renameFile, stemOf } from "./files";
+import { fileNameOf, filesToSave, losesComments, newWorkspace, openEntries, stemOf } from "./files";
 import { editView } from "./views";
 
 const elk = new ELK();
@@ -15,7 +16,8 @@ const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "
 const text = readFileSync(join(FIXTURES, "valid/reference_example.yaml"), "utf8");
 const core = async (t: string) => parse(t);
 const ws = () => useWorkspace.getState();
-const strip = <T extends { id: string; cells: unknown }>(vs: T[]) => vs.map((v) => ({ ...v, id: undefined, cells: undefined }));
+// Views as they are kept (their ids are not saved; their source is the name written under).
+const strip = <T extends { id: string; cells: unknown; source: string }>(vs: T[]) => vs.map((v) => ({ ...v, id: undefined, cells: undefined, source: undefined }));
 
 beforeEach(() => newWorkspace());
 
@@ -59,11 +61,11 @@ describe("open", () => {
 });
 
 describe("save", () => {
-  it("names the files after the drawnw file and the titles", async () => {
+  it("names the view files after the drawnw file and the titles", async () => {
     await openEntries([{ path: "net.drawnw.yaml", text }], core);
     editView(ws().views[0]!.id, { title: "a/b" });
     const files = await filesToSave(elk);
-    expect(files.map((f) => f.path)).toEqual(["net.drawnw.yaml", "net.a_b.drawnw-layout.yaml"]);
+    expect(files.map((f) => f.path)).toEqual(["サンプル社ネットワーク.drawnw.yaml", "サンプル社ネットワーク.a_b.drawnw-layout.yaml"]);
     expect(stemOf("x.yml")).toBe("x");
   });
 
@@ -79,22 +81,33 @@ describe("save", () => {
     expect(plan.board.items.find((i) => i.key === "device:d1")!.frame).toBe("area:?");
   });
 
-  it("writes under the name the drawnw file is renamed to, the views naming it", async () => {
+  it("names the drawnw file after the network's name, else its id", () => {
+    const named = (network: unknown) => fileNameOf({ network });
+    expect(named({ id: "n", name: "サンプル社 ネットワーク" })).toBe("サンプル社 ネットワーク.drawnw.yaml");
+    expect(named({ id: "tokyo" })).toBe("tokyo.drawnw.yaml");
+    expect(named({})).toBe("network.drawnw.yaml");
+    expect(named({ name: "a/b: c?" })).toBe("a_b_ c_.drawnw.yaml");
+    // Cut at 100 bytes, at a character's end.
+    const long = named({ name: "あ".repeat(50) });
+    expect(new TextEncoder().encode(long.replace(/\.drawnw\.yaml$/, "")).length).toBe(99);
+  });
+
+  it("writes under the network's name whatever the file opened was called, the views naming it; renaming follows the name", async () => {
     await openEntries([{ path: "net.drawnw.yaml", text }], core);
-    expect(isDirty(ws())).toBe(false);
-    expect(renameFile("  ")).toBe(false);
-    expect(renameFile("tokyo/office")).toBe(true);
-    expect(ws().fileName).toBe("tokyo_office.drawnw.yaml");
-    expect(isDirty(ws())).toBe(true);
-    renameFile("hq.yml");
-    const files = await filesToSave(elk);
-    expect(files.map((f) => f.path)).toEqual(["hq.yml", "hq.サンプル社ネットワーク.drawnw-layout.yaml"]);
+    let files = await filesToSave(elk);
+    expect(files.map((f) => f.path)).toEqual(["サンプル社ネットワーク.drawnw.yaml", "サンプル社ネットワーク.サンプル社ネットワーク.drawnw-layout.yaml"]);
     expect(files[0]!.text).toBe(text);
-    expect(files[1]!.text).toContain("source: hq.yml");
+    expect(files[1]!.text).toContain("source: サンプル社ネットワーク.drawnw.yaml");
     // Opened again from those files, the view goes with the drawnw file.
     expect(await openEntries(files, core)).toEqual([]);
-    expect(ws().fileName).toBe("hq.yml");
     expect(ws().views).toHaveLength(1);
+
+    ws().change(setField(ws().facts, ["network", "name"], "東京"));
+    files = await filesToSave(elk);
+    expect(files[0]!.path).toBe("東京.drawnw.yaml");
+    expect(files[1]!.text).toContain("source: 東京.drawnw.yaml");
+    undoStep();
+    expect((await filesToSave(elk))[0]!.path).toBe("サンプル社ネットワーク.drawnw.yaml");
   });
 
   it("writes the drawnw file as opened while unchanged", async () => {

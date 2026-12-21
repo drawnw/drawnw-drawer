@@ -16,26 +16,17 @@ export interface Source {
   hasComments: boolean;
 }
 
-/** The name of a new drawnw file. */
-export const NEW_FILE_NAME = "network.drawnw.yaml";
-
 export interface WorkspaceState {
   facts: unknown;
   views: View[];
   source: Source | null;
-  /**
-   * The drawnw file's name, to write it under (and to name the view files and their `source`):
-   * as opened, or as changed. Not in the history, like `source`.
-   */
-  fileName: string;
-  /** Facts, views and name as last opened or saved, to warn before leaving with changes. */
-  saved: { facts: unknown; views: View[]; fileName: string };
+  /** Facts and views as last opened or saved, to warn before leaving with changes. */
+  saved: { facts: unknown; views: View[] };
 
   /** One step: the facts changed by `ops`, the views by `views` (given all views, returns them all). */
   change(ops: readonly DocOp[], views?: (views: View[]) => View[]): void;
   /** Starts over from opened files (or a new document when `source` is null). History is cleared. */
   reset(facts: unknown, source: Source | null, views: View[]): void;
-  setFileName(name: string): void;
   markSaved(): void;
 }
 
@@ -45,8 +36,7 @@ export const useWorkspace = create<WorkspaceState>()(
       facts: emptyDocument(),
       views: [],
       source: null,
-      fileName: NEW_FILE_NAME,
-      saved: { facts: emptyDocument(), views: [], fileName: NEW_FILE_NAME },
+      saved: { facts: emptyDocument(), views: [] },
 
       change(ops, views) {
         set((s) => ({
@@ -55,15 +45,11 @@ export const useWorkspace = create<WorkspaceState>()(
         }));
       },
       reset(facts, source, views) {
-        const fileName = source?.name ?? NEW_FILE_NAME;
-        set({ facts, source, views, fileName, saved: { facts, views, fileName } });
+        set({ facts, source, views, saved: { facts, views } });
         useWorkspace.temporal.getState().clear();
       },
-      setFileName(fileName) {
-        set({ fileName });
-      },
       markSaved() {
-        set((s) => ({ saved: { facts: s.facts, views: s.views, fileName: s.fileName } }));
+        set((s) => ({ saved: { facts: s.facts, views: s.views } }));
       },
     }),
     {
@@ -102,6 +88,6 @@ export function factsUnchanged(s: Pick<WorkspaceState, "facts" | "source">): boo
 }
 
 /** True when there are changes not opened from or written to a file. */
-export function isDirty(s: Pick<WorkspaceState, "facts" | "views" | "fileName" | "saved">): boolean {
-  return !jsonEqual(s.facts, s.saved.facts) || !jsonEqual(s.views, s.saved.views) || s.fileName !== s.saved.fileName;
+export function isDirty(s: Pick<WorkspaceState, "facts" | "views" | "saved">): boolean {
+  return !jsonEqual(s.facts, s.saved.facts) || !jsonEqual(s.views, s.saved.views);
 }
