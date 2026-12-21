@@ -5,14 +5,14 @@ import type { DocOp } from "@/model/docop";
 import { arr, isObject, items, str } from "@/model/draft";
 import { addCircuit, addSegment, removeItem, setField } from "@/model/ops";
 import { useWorkspace } from "@/store/workspace";
-import { renameElement } from "@/usecase/command/edit";
+import { changeFacts, renameElement } from "@/usecase/command/edit";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
 import type { Severity } from "@/diagram/marks";
 import { cn } from "@/lib/utils";
 
 const doc = () => useWorkspace.getState().facts;
-const apply = (ops: DocOp[]) => useWorkspace.getState().change(ops);
+const apply = (ops: DocOp[]) => changeFacts(ops);
 const set = (path: (string | number)[]) => (v: unknown) => apply(setField(doc(), path, v));
 
 function Item({ title, severity, onDelete, children, testId }: { title: string; severity?: Severity; onDelete: () => void; children: React.ReactNode; testId?: string }) {

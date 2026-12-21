@@ -12,7 +12,7 @@ import { addCircuit, DEVICE_ROLES, declareInterfaces, setField } from "@/model/o
 import { pointer } from "@/model/docop";
 import { T } from "@/app/text";
 import { useWorkspace } from "@/store/workspace";
-import { deleteShown, renameElement, renameIface } from "@/usecase/command/edit";
+import { changeFacts, deleteShown, renameElement, renameIface } from "@/usecase/command/edit";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
 import { asText } from "./format";
@@ -20,7 +20,7 @@ import { asText } from "./format";
 type Path = (string | number)[];
 
 const doc = () => useWorkspace.getState().facts;
-const apply = (ops: DocOp[]) => useWorkspace.getState().change(ops);
+const apply = (ops: DocOp[]) => changeFacts(ops);
 const set = (path: Path) => (v: unknown) => apply(setField(doc(), path, v));
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

@@ -45,6 +45,14 @@ async function inPlace(elk: Elk, ops: readonly DocOp[]): Promise<void> {
   useWorkspace.getState().change(ops, (vs) => vs.map((v) => withCells(v, grids.get(v.id) ?? {})));
 }
 
+/**
+ * A change to the facts from the panels (a name, a role, a circuit, …): one step. Such changes do
+ * not touch lines, so the views are left as they are.
+ */
+export function changeFacts(ops: readonly DocOp[]): void {
+  if (ops.length > 0) useWorkspace.getState().change(ops);
+}
+
 /** An end of a line: device ends get their interface id when the link is made. */
 type End = { device: string } | Exclude<EndpointInput, { device: string }>;
 
