@@ -1,6 +1,6 @@
 // Segment membership and colours.
 import { arr, isObject, items, str } from "@/model/draft";
-import type { Graph } from "./graph";
+import type { Graph } from "@/shared/drawing";
 
 /** Device node keys whose interfaces belong to the segment. */
 export function segmentMembers(doc: unknown, graph: Graph, segmentId: string): string[] {

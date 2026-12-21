@@ -1,8 +1,16 @@
-import { type Part, placePart } from "@/app/actions";
+import { useSession } from "@/store/session";
+import { useUiStore } from "@/store/ui";
+import { type Part, placePart } from "@/usecase/command/drag";
 import { DeviceIcon } from "@/diagram/icons";
 import { PART_MIME, PARTS, setDraggedPart } from "./partList";
 
 const PART_MARK: Record<Exclude<Part["kind"], "device">, string> = { area: "▭", cloud: "☁", unknown: "?", none: "×" };
+
+/** Adds a part to the view shown by a click, and selects it. */
+function add(part: Part) {
+  const view = useSession.getState().activeView;
+  if (view !== null) useUiStore.getState().select(placePart(view, part));
+}
 
 /** The parts list: drag a part onto the canvas, or click to add it. */
 export function Parts() {
@@ -21,7 +29,7 @@ export function Parts() {
             setDraggedPart(part);
           }}
           onDragEnd={() => setDraggedPart(null)}
-          onClick={() => placePart(part, undefined)}
+          onClick={() => add(part)}
           className="flex cursor-grab items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
         >
           <span className="flex w-8 justify-center">

@@ -1,6 +1,7 @@
 // Undo / redo keys and the warning before leaving with unsaved changes.
 import { useEffect } from "react";
-import { isDirty, redo, undo, useDocumentStore } from "@/store/document";
+import { isDirty, useWorkspace } from "@/store/workspace";
+import { redo, undo } from "@/usecase/command/views";
 import { useUiStore } from "@/store/ui";
 
 function isTyping(target: EventTarget | null): boolean {
@@ -26,7 +27,7 @@ export function useShortcuts() {
       }
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isDirty(useDocumentStore.getState())) e.preventDefault();
+      if (isDirty(useWorkspace.getState())) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("beforeunload", onBeforeUnload);

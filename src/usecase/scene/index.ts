@@ -2,7 +2,7 @@
 // state. Two steps, as devices are measured in between: plan (rows and columns, port sides), then
 // place (coordinates, at the measured sizes).
 import { kindOf } from "@/kinds";
-import type { Elk } from "@/layout/frames";
+import { type Elk, LANE_REM } from "@/layout/frames";
 import { autoArrange } from "@/layout/arrange";
 import { toCoords } from "@/layout/coords";
 import { fromCoords, resolve, visible } from "@/placement";
@@ -11,6 +11,9 @@ import type { Cell, Sizes } from "@/shared/grid";
 import type { Plan, Scene } from "@/shared/scene";
 import type { View } from "@/shared/view";
 import { predictSides } from "./sides";
+
+/** The ELK the app uses: in a worker. */
+export { remoteElk } from "@/layout/remote";
 
 /** A view's "?" / "×" not connected yet (store/session). */
 export interface LooseInput {
@@ -37,7 +40,7 @@ export async function planOf(elk: Elk, facts: unknown, view: View, loose: LooseI
 /** The plan placed: coordinates of everything drawn, at the measured sizes (`rem`: the px of 1rem). */
 export async function placeOf(elk: Elk, plan: Plan, sizes: Sizes, rem: number): Promise<Scene> {
   const coords = await toCoords(elk, { board: plan.board, grid: plan.grid, drawn: plan.items, links: plan.links, sizes, rem });
-  return { ...plan, coords };
+  return { ...plan, coords, lanePx: LANE_REM * rem };
 }
 
 /** Both steps, at sizes in rem (for what is not shown, e.g. a view being saved). */

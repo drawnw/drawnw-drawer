@@ -1,15 +1,15 @@
 // The YAML tab: read-only, with check results underlined.
 // Loaded on first use (Monaco is large).
 import { useEffect, useRef } from "react";
-import { currentYaml } from "@/io/export";
 import { useDiagnosticsStore } from "@/store/diagnostics";
-import { useDocumentStore } from "@/store/document";
+import { useWorkspace } from "@/store/workspace";
+import { factsText } from "@/usecase/command/files";
 import { monaco } from "./monaco";
 
 export default function YamlView() {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const text = useDocumentStore((s) => currentYaml(s));
+  const text = useWorkspace((s) => factsText(s));
   const checked = useDiagnosticsStore((s) => s.yaml);
   const diagnostics = useDiagnosticsStore((s) => s.result?.diagnostics);
 

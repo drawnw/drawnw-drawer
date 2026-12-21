@@ -24,4 +24,6 @@ export interface Plan {
 /** A view drawn: its plan and the coordinates of everything drawn. */
 export interface Scene extends Plan {
   coords: Coords;
+  /** How far apart lines sharing a stretch pass (rows are spaced for them), in px. */
+  lanePx: number;
 }

@@ -1,6 +1,5 @@
 // Links: cable = solid, wireless = dashed, carrier = thick.
 import { BaseEdge, EdgeLabelRenderer, type EdgeProps, getSmoothStepPath, getStraightPath, Position } from "@xyflow/react";
-import { LANE_REM } from "@/layout/elk";
 import { type FlowEdge, STRAIGHT_PX } from "./flow";
 
 const STYLE: Record<string, React.CSSProperties> = {
@@ -27,7 +26,7 @@ function linkPath(p: Pick<EdgeProps<FlowEdge>, "sourceX" | "sourceY" | "targetX"
   const rem = remPx();
   const lane = p.data?.lane;
   // Lanes 0.75rem apart (rows are spaced for them), closer when the rows are near.
-  const gap = lane ? Math.min(LANE_REM * rem, Math.abs(targetY - sourceY) / (lane.of + 1)) : 0;
+  const gap = lane ? Math.min(p.data?.lanePx ?? 0.75 * rem, Math.abs(targetY - sourceY) / (lane.of + 1)) : 0;
   const centerY = lane ? (sourceY + targetY) / 2 + lane.offset * gap : undefined;
   return getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 0.5 * rem, centerY });
 }

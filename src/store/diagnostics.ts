@@ -1,6 +1,6 @@
 // The latest check result and the YAML it was computed for (spans refer to that text).
 import { create } from "zustand";
-import type { CheckResult } from "@/core/protocol";
+import type { CheckResult } from "@/shared/check";
 
 export interface DiagnosticsState {
   result: CheckResult | null;

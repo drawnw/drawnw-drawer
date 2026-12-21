@@ -1,29 +1,24 @@
-// The segment region layer: only segments checked in the legend are drawn.
+// The segment region layer: the segments the view draws (its show.segments).
 import { ViewportPortal } from "@xyflow/react";
 import { useMemo } from "react";
-import { absoluteBox, type Positions } from "@/layout/elk";
-import { useDocumentStore } from "@/store/document";
-import { useUiStore } from "@/store/ui";
-import type { Graph } from "./graph";
+import type { Scene } from "@/shared/scene";
 import { regionAround } from "./hull";
 import { segmentColor, segmentIds, segmentMembers } from "./segments";
 
-export function SegmentRegions({ graph, positions }: { graph: Graph; positions: Positions }) {
-  const doc = useDocumentStore((s) => s.document);
-  const visible = useUiStore((s) => s.visibleSegments);
+export function SegmentRegions({ facts, scene, segments }: { facts: unknown; scene: Scene; segments: readonly string[] }) {
   const regions = useMemo(() => {
-    const segs = segmentIds(doc).filter((s) => s.id !== undefined && visible.includes(s.id));
+    const segs = segmentIds(facts).filter((s) => s.id !== undefined && segments.includes(s.id));
     // Each further region is drawn a little wider, so regions around the same device nest.
     return segs.flatMap((s, nth) => {
-      const boxes = segmentMembers(doc, graph, s.id!).flatMap((k) => {
-        const b = absoluteBox(graph, positions, k);
+      const boxes = segmentMembers(facts, scene.graph, s.id!).flatMap((k) => {
+        const b = scene.items.has(k) ? scene.coords[k] : undefined;
         return b ? [b] : [];
       });
       if (boxes.length === 0) return [];
       const pts = regionAround(boxes, 10 + nth * 8);
       return [{ id: s.id!, color: segmentColor(s.index), d: `M${pts.map((p) => `${p.x},${p.y}`).join("L")}Z` }];
     });
-  }, [doc, visible, graph, positions]);
+  }, [facts, segments, scene]);
   if (regions.length === 0) return null;
   return (
     <ViewportPortal>

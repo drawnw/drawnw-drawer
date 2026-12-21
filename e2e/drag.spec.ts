@@ -57,7 +57,7 @@ async function setup(page: Page, areas: number) {
   await expect(node(page, "device:router-2")).toBeVisible();
 }
 
-test("dragging a device sideways changes its order, not the YAML", async ({ page }) => {
+test("dragging a device sideways changes its column, not the YAML", async ({ page }) => {
   await setup(page, 1);
   const before = await yaml(page);
   const r1 = await settledBox(page, "device:router-1");
@@ -71,7 +71,7 @@ test("dragging a device sideways changes its order, not the YAML", async ({ page
   expect(await yaml(page)).toBe(before);
 });
 
-test("dragging a device below the others puts it on a new layer", async ({ page }) => {
+test("dragging a device below the others puts it on a new row", async ({ page }) => {
   await setup(page, 1);
   const r1 = await settledBox(page, "device:router-1");
   // A new row is marked by a horizontal bar below router-1.

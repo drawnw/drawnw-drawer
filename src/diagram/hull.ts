@@ -1,5 +1,5 @@
 // Segment regions: the convex hull around the member nodes' padded boxes.
-import type { Box } from "@/layout/elk";
+import type { Box } from "@/shared/grid";
 
 export interface Point {
   x: number;

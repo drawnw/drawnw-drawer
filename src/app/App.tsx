@@ -1,25 +1,31 @@
 import { ReactFlowProvider } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { FolderOpen, Redo2, Undo2 } from "lucide-react";
-import { lazy, Suspense, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useDiagram } from "@/diagram/useDiagram";
-import { currentYaml } from "@/io/export";
-import { openFiles } from "@/io/open";
+import { toFlow } from "@/diagram/flow";
+import { marksOf } from "@/diagram/marks";
 import { isObject, labelOf } from "@/model/draft";
 import { ExportButton } from "@/panels/ExportButton";
 import { LinkTypePicker } from "@/panels/LinkTypePicker";
 import { Parts } from "@/panels/Parts";
 import { Problems } from "@/panels/Problems";
 import { SidePanel } from "@/panels/SidePanel";
+import { ViewTabs } from "@/panels/ViewTabs";
 import { cn } from "@/lib/utils";
-import { redo, undo, useDocumentStore } from "@/store/document";
+import { useDiagnosticsStore } from "@/store/diagnostics";
 import { type Mode, useUiStore } from "@/store/ui";
+import { useWorkspace } from "@/store/workspace";
+import { factsText, filesToSave, newWorkspace } from "@/usecase/command/files";
+import { redo, undo } from "@/usecase/command/views";
+import { remoteElk } from "@/usecase/scene";
 import { Canvas } from "./Canvas";
+import { openChosen } from "./open";
 import { T } from "./text";
 import { useCheck } from "./useCheck";
+import { useScene } from "./useScene";
 import { useShortcuts } from "./useShortcuts";
 
 // Monaco is loaded the first time the YAML tab is opened.
@@ -31,8 +37,8 @@ function networkName(doc: unknown): string {
 }
 
 function UndoRedo() {
-  const canUndo = useStore(useDocumentStore.temporal, (s) => s.pastStates.length > 0);
-  const canRedo = useStore(useDocumentStore.temporal, (s) => s.futureStates.length > 0);
+  const canUndo = useStore(useWorkspace.temporal, (s) => s.pastStates.length > 0);
+  const canRedo = useStore(useWorkspace.temporal, (s) => s.futureStates.length > 0);
   return (
     <div className="flex items-center">
       <Button variant="ghost" size="icon" aria-label={T.undo} title={`${T.undo} (Ctrl+Z)`} disabled={!canUndo} onClick={undo} data-testid="undo">
@@ -46,7 +52,7 @@ function UndoRedo() {
 }
 
 function Header() {
-  const name = useDocumentStore((s) => networkName(s.document));
+  const name = useWorkspace((s) => networkName(s.facts));
   const mode = useUiStore((s) => s.mode);
   const setMode = useUiStore((s) => s.setMode);
   const input = useRef<HTMLInputElement>(null);
@@ -70,11 +76,11 @@ function Header() {
           ref={input}
           type="file"
           multiple
-          accept=".yaml,.yml,.json"
+          accept=".yaml,.yml,.zip"
           className="hidden"
           data-testid="open-input"
           onChange={(e) => {
-            void openFiles([...(e.target.files ?? [])]);
+            void openChosen([...(e.target.files ?? [])]);
             e.target.value = "";
           }}
         />
@@ -113,7 +119,18 @@ function CenterTabs() {
 }
 
 function Workspace() {
-  const { nodes, edges, graph, positions, marks, probe } = useDiagram();
+  const onError = useCallback((message: string) => useUiStore.getState().setNotice(`${T.layoutFailed}: ${message}`), []);
+  const { scene, probe } = useScene(onError);
+  const facts = useWorkspace((s) => s.facts);
+  const selected = useUiStore((s) => s.selected);
+  const diagnostics = useDiagnosticsStore((s) => s.result?.diagnostics);
+  const marks = useMemo(() => {
+    const graph = scene?.graph;
+    const drawn = new Set(graph ? graph.nodes.flatMap((n) => (n.kind === "device" ? n.ports.map((p) => `${n.key}#${p}`) : [])) : []);
+    return marksOf(facts, diagnostics ?? [], drawn);
+  }, [facts, scene, diagnostics]);
+  const { nodes, edges } = useMemo(() => (scene ? toFlow(scene, selected, marks) : { nodes: [], edges: [] }), [scene, selected, marks]);
+  const graph = useMemo(() => scene?.graph ?? { areas: [], nodes: [], edges: [] }, [scene]);
   const editing = useUiStore((s) => s.mode === "edit");
   const view = useUiStore((s) => s.view);
   return (
@@ -123,8 +140,9 @@ function Workspace() {
         <div className="flex min-w-0 flex-1 flex-col">
           <CenterTabs />
           {/* The diagram stays mounted so its viewport is kept while the YAML tab is open. */}
-          <div className={cn("min-h-0 flex-1", view === "diagram" ? "flex" : "hidden")}>
-            <Canvas nodes={nodes} edges={edges} graph={graph} positions={positions} />
+          <div className={cn("min-h-0 flex-1 flex-col", view === "diagram" ? "flex" : "hidden")}>
+            <ViewTabs editing={editing} />
+            <Canvas nodes={nodes} edges={edges} scene={scene} />
           </div>
           {view === "yaml" && (
             <div className="min-h-0 flex-1">
@@ -134,7 +152,7 @@ function Workspace() {
             </div>
           )}
         </div>
-        <SidePanel graph={graph} positions={positions} marks={marks} />
+        <SidePanel graph={graph} marks={marks} />
       </div>
       <Problems graph={graph} />
       {probe}
@@ -142,10 +160,17 @@ function Workspace() {
   );
 }
 
-// For tests and debugging in the browser console: the YAML that would be written.
-(window as unknown as { __drawnw: unknown }).__drawnw = { yaml: () => currentYaml(useDocumentStore.getState()) };
+// For tests and debugging in the browser console: the files that would be written.
+(window as unknown as { __drawnw: unknown }).__drawnw = {
+  yaml: () => factsText(useWorkspace.getState()),
+  files: () => filesToSave(remoteElk),
+};
 
 export function App() {
+  // A new drawnw file, with a view of everything, until files are opened.
+  useEffect(() => {
+    if (useWorkspace.getState().views.length === 0) newWorkspace();
+  }, []);
   useCheck();
   useShortcuts();
   return (

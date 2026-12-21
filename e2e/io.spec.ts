@@ -7,24 +7,95 @@ const REFERENCE = join(FIXTURES, "valid/reference_example.yaml");
 const node = (page: Page, key: string) => page.locator(`.react-flow__node[data-id="${key}"]`);
 
 async function exportAll(page: Page) {
-  const downloads: { name: string; text: string }[] = [];
+  const downloads: { name: string; text: string; bytes: Buffer }[] = [];
   page.on("download", async (d) => {
     const path = await d.path();
-    downloads.push({ name: d.suggestedFilename(), text: readFileSync(path, "utf8") });
+    const bytes = readFileSync(path);
+    downloads.push({ name: d.suggestedFilename(), text: bytes.toString("utf8"), bytes });
   });
   return downloads;
 }
 
-test("writes the opened file as it is while unchanged, with the layout file", async ({ page }) => {
+/** The files that would be written now (window.__drawnw). */
+const files = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { __drawnw: { files(): Promise<{ path: string; text: string }[]> } }).__drawnw.files());
+
+async function settledBox(page: Page, key: string) {
+  let prev = await node(page, key).boundingBox();
+  for (;;) {
+    await page.waitForTimeout(100);
+    const box = await node(page, key).boundingBox();
+    if (box && prev && box.x === prev.x && box.y === prev.y && box.width === prev.width) return box;
+    prev = box;
+  }
+}
+
+test("writes the opened file as it is while unchanged, with a file for its view", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles(REFERENCE);
   await expect(node(page, "device:hq-rt01")).toBeVisible();
   const downloads = await exportAll(page);
   await page.getByTestId("export").click();
   await expect.poll(() => downloads.length).toBe(2);
-  expect(downloads.map((d) => d.name).sort()).toEqual(["reference_example.drawnw-layout.json", "reference_example.yaml"]);
-  expect(downloads.find((d) => d.name.endsWith(".yaml"))!.text).toBe(readFileSync(REFERENCE, "utf8"));
-  expect(JSON.parse(downloads.find((d) => d.name.endsWith(".json"))!.text)).toMatchObject({ drawnwLayout: "0.2" });
+  const view = downloads.find((d) => d.name.endsWith(".drawnw-layout.yaml"))!;
+  expect(downloads.map((d) => d.name)).toContain("reference_example.yaml");
+  expect(view.name).toMatch(/^reference_example\..+\.drawnw-layout\.yaml$/);
+  expect(downloads.find((d) => d.name === "reference_example.yaml")!.text).toBe(readFileSync(REFERENCE, "utf8"));
+  expect(view.text).toContain('drawnwLayout: "0.1.0"');
+  expect(view.text).toContain("source: reference_example.yaml");
+  expect(view.text).toContain("{ device: hq-rt01, row: ");
+});
+
+test("views made, dragged, joined and shown differently are the same after saving and opening again", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("open-input").setInputFiles(REFERENCE);
+  await expect(node(page, "device:hq-rt01")).toBeVisible();
+
+  // A second view without the branch.
+  await page.getByTestId("view-add").click();
+  await page.getByTestId("tab-show").click();
+  await page.getByTestId("show-exclude-areas-br01").check();
+  await expect(node(page, "area:br01")).toHaveCount(0);
+
+  // In the first: the core switch dragged beside the router, and a new line.
+  await page.locator('[role="tab"][data-testid^="view-tab-"]').first().click();
+  await expect(node(page, "area:br01")).toBeVisible();
+  const rt = await settledBox(page, "device:hq-rt01");
+  const core = await settledBox(page, "device:hq-core01");
+  await page.mouse.move(core.x + core.width / 2, core.y + core.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rt.x + rt.width * 2.2, rt.y + rt.height / 2, { steps: 15 });
+  await page.mouse.up();
+  // On the router's row: level with it.
+  await expect
+    .poll(async () => {
+      const [a, b] = [await settledBox(page, "device:hq-core01"), await settledBox(page, "device:hq-rt01")];
+      return a.y < b.y + b.height && b.y < a.y + a.height && a.x > b.x;
+    })
+    .toBe(true);
+  await page.locator(".react-flow__controls-fitview").click();
+  const edges = await page.locator(".react-flow__edge").count();
+  await node(page, "device:hq-floor01").hover();
+  await node(page, "device:hq-floor01").locator(".grip-right").hover();
+  await page.mouse.down();
+  const br = await settledBox(page, "device:br-rt01");
+  await page.mouse.move(br.x + br.width / 2, br.y + br.height / 3, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(edges + 1);
+
+  const before = await files(page);
+  expect(before).toHaveLength(3);
+  const downloads = await exportAll(page);
+  await page.getByTestId("export-zip").click();
+  // The line changed the facts: their comments are lost.
+  await page.getByTestId("export-confirm").click();
+  await expect.poll(() => downloads.length).toBe(1);
+
+  await page.reload();
+  await page.getByTestId("open-input").setInputFiles({ name: downloads[0]!.name, mimeType: "application/zip", buffer: downloads[0]!.bytes });
+  await expect(node(page, "device:hq-rt01")).toBeVisible();
+  await expect(page.locator('[role="tab"][data-testid^="view-tab-"]')).toHaveCount(2);
+  expect(await files(page)).toEqual(before);
 });
 
 test("asks before writing a changed file whose comments would be lost", async ({ page }) => {

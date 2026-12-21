@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Diagnostic } from "@/core/protocol";
+import type { Diagnostic } from "@/shared/check";
 import { marksOf, targetOf } from "./marks";
 
 const doc = {

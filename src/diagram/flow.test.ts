@@ -1,6 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { toGraph } from "./graph";
+// The input is made by the diagram kind, as usecase/scene makes it.
+// eslint-disable-next-line no-restricted-imports
+import { diagram } from "@/kinds/diagram";
+import type { Box } from "@/shared/grid";
+import type { Scene } from "@/shared/scene";
 import { focusOf, laneOf, toFlow } from "./flow";
+
+/** A scene of `doc` with boxes given relative to their frames (as React Flow has them). */
+function sceneOf(doc: unknown, relative: Map<string, Box>): Scene {
+  const graph = diagram.graph(doc, { keys: [], areas: {} });
+  const board = diagram.board(graph);
+  const frameOf = new Map<string, string | null>([...board.frames.map((f) => [f.key, f.parent] as const), ...board.items.map((i) => [i.key, i.frame] as const)]);
+  const abs = (key: string): Box | undefined => {
+    const b = relative.get(key);
+    if (!b) return undefined;
+    const f = frameOf.get(key) ?? null;
+    const p = f !== null ? abs(f) : undefined;
+    return p ? { ...b, x: b.x + p.x, y: b.y + p.y } : b;
+  };
+  const coords = Object.fromEntries([...relative.keys()].flatMap((k) => (abs(k) ? [[k, abs(k)!]] : [])));
+  return {
+    view: "v",
+    graph,
+    board,
+    items: new Set(board.items.map((i) => i.key)),
+    links: new Set(board.links.map((l) => l.key)),
+    grid: {},
+    auto: [],
+    sides: {},
+    coords,
+    lanePx: 12,
+  };
+}
 
 describe("toFlow", () => {
   const doc = {
@@ -23,7 +54,7 @@ describe("toFlow", () => {
   ]);
 
   it("nests devices in their area and puts ports on the side facing the other end", () => {
-    const { nodes, edges } = toFlow(toGraph(doc), pos);
+    const { nodes, edges } = toFlow(sceneOf(doc, pos));
     const r = nodes.find((n) => n.id === "device:r")!;
     expect(r.parentId).toBe("area:a");
     expect(r.data).toMatchObject({ ports: [{ name: "e0", side: "bottom" }, { name: "wan", side: "top" }] });
@@ -33,7 +64,7 @@ describe("toFlow", () => {
 
   it("labels a port by its interface's name, keeping the id as the handle", () => {
     const named = { ...doc, devices: [{ ...doc.devices[0], interfaces: [{ id: "wan", name: "GigabitEthernet0/0" }] }, doc.devices[1]] };
-    const { nodes, edges } = toFlow(toGraph(named), pos);
+    const { nodes, edges } = toFlow(sceneOf(named, pos));
     expect(nodes.find((n) => n.id === "device:r")!.data).toMatchObject({
       ports: [{ name: "e0", label: "e0" }, { name: "wan", label: "GigabitEthernet0/0" }],
     });
@@ -41,7 +72,7 @@ describe("toFlow", () => {
   });
 
   it("leaves out nodes that are not laid out yet", () => {
-    expect(toFlow(toGraph(doc), new Map()).nodes).toEqual([]);
+    expect(toFlow(sceneOf(doc, new Map())).nodes).toEqual([]);
   });
 
   it("carries the cable's label to the line, and leaves out an empty one", () => {
@@ -52,7 +83,7 @@ describe("toFlow", () => {
         { ...doc.links[1], label: "" },
       ],
     };
-    const { edges } = toFlow(toGraph(labelled), pos);
+    const { edges } = toFlow(sceneOf(labelled, pos));
     expect(edges.map((e) => e.data?.label)).toEqual(["HQ-0001", undefined]);
   });
 
@@ -63,7 +94,7 @@ describe("toFlow", () => {
       ["device:s", { x: 150, y: 40, width: 96, height: 72 }],
       ["cloud:c", { x: 0, y: 0, width: 120, height: 64 }],
     ]);
-    const { nodes } = toFlow(toGraph(doc), beside);
+    const { nodes } = toFlow(sceneOf(doc, beside));
     expect(nodes.find((n) => n.id === "device:r")!.data).toMatchObject({ ports: [{ name: "e0", side: "right" }, { name: "wan", side: "top" }] });
     expect(nodes.find((n) => n.id === "device:s")!.data).toMatchObject({ ports: [{ name: "e1", side: "left" }] });
   });
@@ -83,7 +114,7 @@ describe("toFlow", () => {
       ["device:l", { x: 10, y: 180, width: 96, height: 72 }],
       ["device:r", { x: 290, y: 180, width: 96, height: 72 }],
     ]);
-    const core = toFlow(toGraph(fan), p).nodes.find((n) => n.id === "device:core")!;
+    const core = toFlow(sceneOf(fan, p)).nodes.find((n) => n.id === "device:core")!;
     expect(core.data).toMatchObject({ ports: [{ name: "ge2", side: "bottom" }, { name: "ge1", side: "bottom" }] });
   });
 });
@@ -136,7 +167,7 @@ describe("toFlow lanes", () => {
       ["device:s1", { x: 300, y: 300, width: 96, height: 84 }],
       ["device:s2", { x: 500, y: 300, width: 96, height: 84 }],
     ]);
-    const { edges } = toFlow(toGraph(doc), pos);
+    const { edges } = toFlow(sceneOf(doc, pos));
     // p2 (right of p1) goes further right: it turns higher.
     expect(edges.map((e) => e.data?.lane)).toEqual([
       { offset: 0.5, of: 2 },

@@ -1,5 +1,5 @@
 // Parts in the parts list and how they travel in a drag.
-import type { Part } from "@/app/actions";
+import type { Part } from "@/usecase/command/drag";
 import { ROLE_LABEL } from "@/model/labels";
 import { DEVICE_ROLES } from "@/model/ops";
 

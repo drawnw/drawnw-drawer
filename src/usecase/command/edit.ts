@@ -14,7 +14,7 @@ import { resolveKey } from "@/model/keys";
 import { connect, type EndpointInput, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
 import { looseOf, useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
-import { planOf } from "../scene";
+import { planOf, remoteElk } from "../scene";
 import { renameCells, withCells } from "./cells";
 
 /**
@@ -97,6 +97,12 @@ export async function drawLine(elk: Elk, view: string, graph: Graph, from: Key, 
   useSession.getState().removeLoose(view, [source, target].filter((n) => isPlaceholder(n) && n.link < 0).map((n) => n.key));
   await inPlace(elk, connect(facts, x, y, type));
   return true;
+}
+
+/** Deletes the element `key` in the view shown (the Delete key, the panel's button). */
+export async function deleteShown(graph: Graph, key: Key): Promise<void> {
+  const view = useSession.getState().activeView;
+  if (view !== null) await deleteElement(remoteElk, view, graph, key);
 }
 
 /** Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. */

@@ -58,6 +58,18 @@ describe("planOf", () => {
     expect(stacked.sides["device:hq-core01#port1"]).toBe("top");
   });
 
+  it("compares ends in different frames by what holds them in their common frame", async () => {
+    // The cloud beside the frame of the head office, on the top row: the router faces it sideways.
+    const plan = await planOf(
+      elk,
+      reference,
+      view({ cells: [{ key: "area:hq", cell: { row: 0, column: 0 } }, { key: "cloud:internet", cell: { row: 0, column: 1 } }, { key: "area:br01", cell: { row: 1, column: 0 } }] }),
+    );
+    expect(plan.sides["device:hq-rt01#wan1"]).toBe("right");
+    // The branch below: its router is joined at its top.
+    expect(plan.sides["device:br-rt01#wan1"]).toBe("top");
+  });
+
   it("places a view's loose ? / × with its cell", async () => {
     const plan = await planOf(elk, reference, view(), { keys: ["loose:none:1"], areas: { "loose:none:1": "br01" }, cells: { "loose:none:1": { row: 4, column: 2 } } });
     expect(plan.items).toContain("loose:none:1");

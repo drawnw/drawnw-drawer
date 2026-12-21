@@ -1,28 +1,26 @@
 // The properties panel: edits the selected element, or the network when nothing is.
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
-import { type Graph, isPlaceholder } from "@/diagram/graph";
-import type { Positions } from "@/layout/elk";
+import type { Graph } from "@/shared/drawing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DocOp } from "@/model/docop";
 import { arr, isObject, items, str } from "@/model/draft";
 import { itemKeys, resolveKey } from "@/model/keys";
 import { CLOUD_KIND_LABEL, LINK_TYPE_LABEL, ROLE_LABEL } from "@/model/labels";
-import { addCircuit, DEVICE_ROLES, declareInterfaces, renameId, renameInterface, setField } from "@/model/ops";
+import { addCircuit, DEVICE_ROLES, declareInterfaces, setField } from "@/model/ops";
 import { pointer } from "@/model/docop";
-import { renameHints } from "@/layout/hints";
-import { deleteSelected } from "@/app/actions";
 import { T } from "@/app/text";
-import { useDocumentStore } from "@/store/document";
+import { useWorkspace } from "@/store/workspace";
+import { deleteShown, renameElement, renameIface } from "@/usecase/command/edit";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
 import { asText } from "./format";
 
 type Path = (string | number)[];
 
-const doc = () => useDocumentStore.getState().document;
-const apply = (ops: DocOp[]) => useDocumentStore.getState().apply(ops);
+const doc = () => useWorkspace.getState().facts;
+const apply = (ops: DocOp[]) => useWorkspace.getState().change(ops);
 const set = (path: Path) => (v: unknown) => apply(setField(doc(), path, v));
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -44,18 +42,8 @@ function IdField({ collection, index, value }: { collection: "areas" | "devices"
       testId="prop-id"
       onCommit={(v) => {
         if (v === "") return; // an empty id would detach the element from everything
-        const before = doc();
-        const oldId = str((items(before, collection)[index] as Record<string, unknown> | undefined)?.id);
-        const shared = oldId !== undefined && items(before, collection).filter((x) => isObject(x) && x.id === oldId).length > 1;
-        const ops = renameId(before, collection, index, v);
-        const store = useDocumentStore.getState();
-        if (oldId === undefined || shared) {
-          apply(ops);
-        } else {
-          // Layout hints are kept by id: they move with it, in the same undo step.
-          const unique = !items(before, collection).some((x, i) => i !== index && isObject(x) && x.id === v);
-          store.update(ops, renameHints(store.layout, kind, oldId, v, unique));
-        }
+        // The cells of every view follow the new id, in the same undo step.
+        renameElement(collection, index, v);
         // Keep the element selected under its new key (an index key if the id is now shared).
         select(itemKeys(doc(), kind)[index] ?? null);
       }}
@@ -108,7 +96,7 @@ function InterfaceProps({ device, index, iface }: { device: number; index: numbe
           <TextField
             label="ID"
             value={iface.id}
-            onCommit={(v) => v !== "" && apply(renameInterface(doc(), device, index, v))}
+            onCommit={(v) => v !== "" && renameIface(device, index, v)}
             testId={`prop-if-id-${index}`}
           />
         </div>
@@ -136,7 +124,7 @@ function InterfaceProps({ device, index, iface }: { device: number; index: numbe
 
 /** Assigning an interface to segments. */
 function InterfaceSegments({ device, index, iface }: { device: number; index: number; iface: Record<string, unknown> }) {
-  const value = useDocumentStore((s) => s.document);
+  const value = useWorkspace((s) => s.facts);
   const ids = items(value, "segments").flatMap((g) => (isObject(g) && str(g.id) ? [str(g.id)!] : []));
   const current = arr(iface.segments);
   // Ids that are not segments are kept and shown (the checker reports them).
@@ -254,7 +242,7 @@ function LinkProps({ index, link }: { index: number; link: Record<string, unknow
 
 /** The circuit of a carrier link: pick one, or create one on the spot. */
 function LinkCircuit({ index, link }: { index: number; link: Record<string, unknown> }) {
-  const value = useDocumentStore((s) => s.document);
+  const value = useWorkspace((s) => s.facts);
   const readOnly = useUiStore((s) => s.mode === "view");
   const ids = items(value, "circuits").flatMap((c) => (isObject(c) && str(c.id) ? [str(c.id)!] : []));
   const create = () => {
@@ -282,8 +270,8 @@ function LinkCircuit({ index, link }: { index: number; link: Record<string, unkn
   );
 }
 
-export function Properties({ graph, positions }: { graph: Graph; positions: Positions }) {
-  const value = useDocumentStore((s) => s.document);
+export function Properties({ graph }: { graph: Graph }) {
+  const value = useWorkspace((s) => s.facts);
   const selected = useUiStore((s) => s.selected);
 
   const editing = useUiStore((s) => s.mode === "edit");
@@ -293,7 +281,7 @@ export function Properties({ graph, positions }: { graph: Graph; positions: Posi
     const node = graph.nodes.find((n) => n.key === selected);
     const at = resolveKey(value, selected);
     const item = at ? items(value, at.collection)[at.index] : undefined;
-    if (isPlaceholder(node)) {
+    if (node?.kind === "unknown" || node?.kind === "none") {
       const [title, mark] = node.kind === "unknown" ? [T.unknownEndpoint, "?"] : [T.noneEndpoint, "×"];
       body = (
         <Section title={`${title} (${mark})`}>
@@ -331,7 +319,7 @@ export function Properties({ graph, positions }: { graph: Graph; positions: Posi
           size="sm"
           className="absolute -top-1 right-0 text-destructive hover:text-destructive"
           title={`${T.delete} (Delete)`}
-          onClick={() => deleteSelected(graph, positions)}
+          onClick={() => (void deleteShown(graph, selected!), useUiStore.getState().select(null))}
           data-testid="delete-selected"
         >
           <Trash2 />

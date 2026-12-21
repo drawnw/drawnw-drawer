@@ -1,5 +1,4 @@
 // How far each node is from the outside world: the nearer end of a link goes up.
-// Moved from layout/orient.ts.
 import type { Graph, GraphNode } from "@/shared/drawing";
 
 /** Roles from the outside in, to start from when a group of linked nodes reaches no cloud. */

@@ -126,6 +126,18 @@ function partFrame(scene: Scene, part: Part, centre: Point, rem: number): Key | 
   return part.kind === "device" ? hit : hit === UNASSIGNED ? null : hit;
 }
 
+/**
+ * Adds a part by a click, in view `view`: at the top, with no cell (it goes on a new
+ * row at the bottom, spec P-5). Returns the new element's key.
+ */
+export function placePart(view: string, part: Part): Key {
+  if (part.kind === "unknown" || part.kind === "none") return useSession.getState().addLoose(view, part.kind);
+  const facts = useWorkspace.getState().facts;
+  const added = part.kind === "area" ? addArea(facts) : part.kind === "device" ? addDevice(facts, part.role) : addCloud(facts);
+  useWorkspace.getState().change(added.ops);
+  return `${part.kind}:${added.id}`;
+}
+
 /** What dropping a part at `centre` would do, for the drop indicator. */
 export function previewPart(scene: Scene, facts: unknown, part: Part, centre: Point, rem: number): Drop | null {
   const { kind, size } = newItem(part, rem);

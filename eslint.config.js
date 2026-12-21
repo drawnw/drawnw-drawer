@@ -18,11 +18,8 @@ function forbid(files, dirs, why) {
     },
   };
 }
-// The old layout code (layout/, diagram/, io/, store/, app/, panels/) is replaced later;
-// until then, only the new files in those directories are checked.
-const NEW_LAYOUT = ["src/layout/frames.ts", "src/layout/arrange.ts", "src/layout/coords.ts", "src/layout/layout.test.ts", "src/layout/remote.ts", "src/layout/elkWorker.ts"];
-const NEW_IO = ["src/io/entries.ts"];
-const NEW_STORE = ["src/store/workspace.ts", "src/store/session.ts", "src/store/workspace.test.ts"];
+/** Lower layers that the screen reaches only through usecase/. */
+const BELOW = ["kinds", "view", "placement", "layout", "io", "core"];
 
 export default defineConfig([
   globalIgnores(["dist", "test-results", "playwright-report"]),
@@ -39,9 +36,11 @@ export default defineConfig([
   forbid(["src/shared/**"], except(["shared", "model"]), "shared/ holds types only, on model/ at most"),
   ...["kinds", "view", "placement"].map((d) => forbid([`src/${d}/**`], except([d, "shared", "model"]), "A lower layer uses shared/ and model/ only")),
   forbid(["src/core/**"], except(["core", "shared"]), "core/ uses shared/ only"),
-  ...(NEW_LAYOUT.length > 0 ? [forbid(NEW_LAYOUT, except(["layout", "shared"]), "layout/ uses shared/ only")] : []),
-  forbid(NEW_IO, except(["io", "shared"]), "io/ uses shared/ only"),
-  forbid(NEW_STORE, except(["store", "shared", "model"]), "store/ uses shared/ and model/ only"),
+  forbid(["src/layout/**"], except(["layout", "shared"]), "layout/ uses shared/ only"),
+  forbid(["src/io/**"], except(["io", "shared", "model"]), "io/ uses shared/ and model/ only"),
+  forbid(["src/store/**"], except(["store", "shared", "model"]), "store/ uses shared/ and model/ only"),
+  forbid(["src/diagram/**"], [...BELOW, "usecase"], "diagram/ turns a scene into React Flow nodes: it does not lay out nor change the state"),
+  forbid(["src/app/**", "src/panels/**"], BELOW, "The screen uses the lower layers through usecase/"),
   forbid(["src/usecase/scene/**"], [...UI, "usecase/command", "command", "diagram", "io", "core"], "usecase/scene/ draws: it does not change the state, nor use commands"),
   forbid(["src/usecase/command/**"], UI, "usecase/ does not use the screen"),
   {

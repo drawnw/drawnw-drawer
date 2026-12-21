@@ -2,13 +2,11 @@
 // with their ports on the planned sides, then places it. The previous scene is shown until the new
 // one is ready; plans and places that are no longer current are dropped.
 import { createElement, useEffect, useMemo, useState } from "react";
-import { SizeProbe } from "@/diagram/SizeProbe";
-import type { Metrics } from "@/layout/elk";
-import { remoteElk } from "@/layout/remote";
+import { type Metrics, SizeProbe } from "@/diagram/SizeProbe";
 import type { Plan, Scene } from "@/shared/scene";
 import { looseOf, useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
-import { NO_LOOSE, placeOf, planOf } from "@/usecase/scene";
+import { NO_LOOSE, placeOf, planOf, remoteElk } from "@/usecase/scene";
 
 export function useScene(onError: (message: string) => void) {
   const facts = useWorkspace((s) => s.facts);

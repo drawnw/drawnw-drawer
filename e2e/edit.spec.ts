@@ -223,6 +223,9 @@ test("the grips do not cover the port names", async ({ page }) => {
   await expect(node(page, "device:router-3")).toBeVisible();
   await dropAt("device:router-2", 1.5, 0);
   await expect(node(page, "device:router-4")).toBeVisible();
+  // The four are in view.
+  await page.locator(".react-flow__controls-fitview").click();
+  await settledBox(page, "device:router-3");
   // router-2 gets ports above, below and beside it.
   await drawLine(page, "device:router-1", "device:router-2");
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);

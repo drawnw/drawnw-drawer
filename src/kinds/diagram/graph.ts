@@ -10,7 +10,7 @@ export type { AreaFrame, Graph, GraphEdge, GraphNode };
 /** The frame for devices without a (known) area. */
 export const UNASSIGNED = "area:?";
 
-/** Keys of loose "?" / "×" placed from the parts list (ui store): `loose:<kind>:<n>`. */
+/** Keys of loose "?" / "×" placed from the parts list (store/session): `loose:<kind>:<n>`. */
 export function looseKind(key: string): Placeholder {
   return key.startsWith("loose:none:") ? "none" : "unknown";
 }

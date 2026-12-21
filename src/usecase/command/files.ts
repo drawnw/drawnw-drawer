@@ -4,13 +4,14 @@ import type { ParseResult } from "@drawnw/core";
 import type { Key } from "@/shared/board";
 import type { View } from "@/shared/view";
 import { toYaml } from "@/core/yaml";
-import { downloadEach, downloadZip, type Entry } from "@/io/entries";
+import { coreClient } from "@/core/client";
+import { downloadEach, downloadZip, type Entry, readFiles } from "@/io/entries";
 import type { Elk } from "@/layout/frames";
 import { emptyDocument, isObject, str } from "@/model/draft";
 import { isViewValue, newView, readView } from "@/view/read";
 import { writeView } from "@/view/write";
 import { looseOf, useSession } from "@/store/session";
-import { factsUnchanged, type Source, useWorkspace } from "@/store/workspace";
+import { factsUnchanged, type Source, useWorkspace, type WorkspaceState } from "@/store/workspace";
 import { planOf } from "../scene";
 import { isLooseKey } from "./cells";
 import { nextViewId } from "./views";
@@ -114,6 +115,19 @@ export async function openEntries(entries: readonly Entry[], parse: (text: strin
   return problems;
 }
 
+/** Opens files chosen or dropped (ZIPs too), parsing drawnw files in the core worker. */
+export async function openFiles(files: readonly File[]): Promise<Problem[]> {
+  return openEntries(await readFiles(files), (text) => coreClient().call("parse", text, navigator.language));
+}
+
+/**
+ * The drawnw file's text as it would be written: the file opened while its content is unchanged
+ * (so comments and formatting survive), else written from the facts.
+ */
+export function factsText(s: Pick<WorkspaceState, "facts" | "source">): string {
+  return s.source && factsUnchanged(s) ? s.source.text : toYaml(s.facts);
+}
+
 /** Starts a new drawnw file, with a view of everything. */
 export function newWorkspace(): void {
   const facts = emptyDocument();
@@ -147,7 +161,7 @@ export async function filesToSave(elk: Elk): Promise<Entry[]> {
   const session = useSession.getState();
   const name = s.source?.name ?? NEW_NAME;
   const stem = stemOf(name);
-  const out: Entry[] = [{ path: name, text: s.source && factsUnchanged(s) ? s.source.text : toYaml(s.facts) }];
+  const out: Entry[] = [{ path: name, text: factsText(s) }];
   const used = new Set([name]);
   for (const view of s.views) {
     const plan = await planOf(elk, s.facts, view, looseOf(session, view.id));

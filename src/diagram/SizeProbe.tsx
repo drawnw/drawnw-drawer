@@ -1,9 +1,14 @@
 // Measures each device with its port names before the layout: the browser lays out
 // the text, so the size fits whatever the names, the font and the text size the browser is set to.
 import { useLayoutEffect, useRef } from "react";
-import type { Metrics } from "@/layout/elk";
-import type { Graph } from "./graph";
-import type { Side } from "./flow";
+import type { Graph, Side } from "@/shared/drawing";
+import type { Sizes } from "@/shared/grid";
+
+/** What was measured: the px of 1rem, and the size of each device with its port names. */
+export interface Metrics {
+  rem: number;
+  sizes: Sizes;
+}
 import { BODY_CLASS, DeviceBody, PortNames } from "./nodes";
 
 const SIDES = ["top", "bottom", "left", "right"] as const;
@@ -32,7 +37,7 @@ export function SizeProbe({
     const measure = () => {
       const el = root.current;
       if (!el) return;
-      const sizes: Metrics["sizes"] = {};
+      const sizes: Sizes = {};
       for (const device of el.querySelectorAll<HTMLElement>("[data-probe]")) {
         const box = (part: string) => device.querySelector(`[data-part="${part}"]`)?.getBoundingClientRect();
         const body = box("body");

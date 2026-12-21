@@ -1,5 +1,5 @@
 // Where a diagnostic is shown: its JSON Pointer → diagram elements.
-import type { Diagnostic } from "@/core/protocol";
+import type { Diagnostic } from "@/shared/check";
 import { parsePointer } from "@/model/docop";
 import { isObject, items } from "@/model/draft";
 import { itemKeys, linkKey } from "@/model/keys";

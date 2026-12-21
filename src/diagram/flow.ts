@@ -1,10 +1,11 @@
-// Graph + positions → React Flow nodes and edges.
+// A scene (what a view draws, and where) → React Flow nodes and edges.
 import type { Edge, Node } from "@xyflow/react";
-import { absoluteBox, type Positions } from "@/layout/elk";
-import { containerOf, type Graph, UNASSIGNED } from "./graph";
+import type { Side } from "@/shared/drawing";
+import type { Box } from "@/shared/grid";
+import type { Scene } from "@/shared/scene";
 import { emptyMarks, type Marks, type Severity } from "./marks";
 
-export type Side = "top" | "bottom" | "left" | "right";
+export type { Side };
 
 export interface AreaData extends Record<string, unknown> {
   label: string;
@@ -45,6 +46,8 @@ export interface LinkData extends Record<string, unknown> {
    * and how many share them.
    */
   lane?: { offset: number; of: number };
+  /** How far apart lanes are, in px. */
+  lanePx?: number;
   /** While a node or a line is picked out (focus): whether this line is one of its lines. */
   focus?: "on" | "off";
 }
@@ -56,19 +59,30 @@ export const sideHandle = (side: Side) => `s:${side}`;
 /** Handle id of the grip lines are drawn from. */
 export const GRIP = "grip";
 
-export function toFlow(
-  graph: Graph,
-  positions: Positions,
-  selected: string | null = null,
-  marks: Marks = emptyMarks(),
-): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function toFlow(scene: Scene, selected: string | null = null, marks: Marks = emptyMarks()): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  const { graph, coords } = scene;
   const diagClass = (key: string) => {
     const sev = marks.elements.get(key);
     return sev ? `diag-${sev}` : undefined;
   };
+  const box = (key: string): Box | undefined => coords[key];
+  /** The frame each frame and item is drawn in (React Flow positions are relative to it). */
+  const frameOf = new Map<string, string | null>([
+    ...scene.board.frames.map((f) => [f.key, f.parent] as const),
+    ...scene.board.items.map((i) => [i.key, i.frame] as const),
+  ]);
+  const parentOf = (key: string) => {
+    const p = frameOf.get(key) ?? null;
+    return p !== null && coords[p] ? p : undefined;
+  };
+  const position = (key: string, b: Box) => {
+    const p = parentOf(key);
+    const pb = p !== undefined ? coords[p]! : undefined;
+    return pb ? { x: b.x - pb.x, y: b.y - pb.y } : { x: b.x, y: b.y };
+  };
   /** Absolute centre, to put each port on the side facing the other end. */
   const centre = (key: string) => {
-    const b = absoluteBox(graph, positions, key);
+    const b = box(key);
     if (!b) return { x: 0, y: 0, height: 0 };
     return { x: b.x + b.width / 2, y: b.y + b.height / 2, height: b.height };
   };
@@ -79,14 +93,16 @@ export function toFlow(
     if (Math.abs(b.y - a.y) < Math.min(a.height, b.height) / 2) return b.x > a.x ? "right" : "left";
     return b.y > a.y ? "bottom" : "top";
   };
+  const edgesDrawn = graph.edges.filter((e) => scene.links.has(e.key) && box(e.source) && box(e.target));
 
   const portSides = new Map<string, Side>();
   /** Where the other ends of a port's links are (several if an interface is used twice). */
   const portTowards = new Map<string, { x: number; y: number }[]>();
-  for (const e of graph.edges) {
+  for (const e of edgesDrawn) {
     for (const [node, port, other] of [[e.source, e.sourcePort, e.target], [e.target, e.targetPort, e.source]] as const) {
       if (port === undefined) continue;
-      portSides.set(`${node}#${port}`, sideTowards(node, other));
+      // The sides the devices were measured with (usecase/scene).
+      portSides.set(`${node}#${port}`, scene.sides[`${node}#${port}`] ?? sideTowards(node, other));
       portTowards.set(`${node}#${port}`, [...(portTowards.get(`${node}#${port}`) ?? []), centre(other)]);
     }
   }
@@ -114,31 +130,33 @@ export function toFlow(
   const nodes: FlowNode[] = [];
   // Parents come before their children (graph.areas is in that order), as React Flow needs.
   for (const a of graph.areas) {
-    const b = positions.get(a.key);
+    const b = box(a.key);
     if (!b) continue;
+    // The frame of the devices in no area.
+    const unassigned = a.index < 0;
     nodes.push({
       id: a.key,
       type: "area",
-      position: { x: b.x, y: b.y },
+      position: position(a.key, b),
       width: b.width,
       height: b.height,
-      parentId: containerOf(graph, a.key),
-      data: { label: a.label, unassigned: a.key === UNASSIGNED },
+      parentId: parentOf(a.key),
+      data: { label: a.label, unassigned },
       zIndex: -1,
-      selectable: a.key !== UNASSIGNED,
+      selectable: !unassigned,
       selected: a.key === selected,
       className: diagClass(a.key),
     });
   }
   for (const n of graph.nodes) {
-    const b = positions.get(n.key);
-    if (!b) continue;
+    const b = box(n.key);
+    if (!b || !scene.items.has(n.key)) continue;
     const common = {
       id: n.key,
-      position: { x: b.x, y: b.y },
+      position: position(n.key, b),
       width: b.width,
       height: b.height,
-      parentId: containerOf(graph, n.key),
+      parentId: parentOf(n.key),
       selected: n.key === selected,
       className: diagClass(n.key),
     };
@@ -173,7 +191,7 @@ export function toFlow(
 
   /** Where an end of a line is, roughly: ports are spread evenly along their side. */
   const endAt = (node: string, port: string | undefined, other: string): { side: Side; x: number; y: number } | undefined => {
-    const b = absoluteBox(graph, positions, node);
+    const b = box(node);
     if (!b) return undefined;
     const side = port !== undefined ? (portSides.get(`${node}#${port}`) ?? "bottom") : sideTowards(node, other);
     let x = b.x + b.width / 2;
@@ -187,21 +205,21 @@ export function toFlow(
     return { side, x, y };
   };
   const lanes = laneOf(
-    graph.edges.flatMap((e) => {
+    edgesDrawn.flatMap((e) => {
       const s = endAt(e.source, e.sourcePort, e.target);
       const t = endAt(e.target, e.targetPort, e.source);
       return s && t ? [{ key: e.key, s, t }] : [];
     }),
   );
 
-  const edges: FlowEdge[] = graph.edges.map((e) => ({
+  const edges: FlowEdge[] = edgesDrawn.map((e) => ({
     id: e.key,
     source: e.source,
     target: e.target,
     sourceHandle: e.sourcePort !== undefined ? portHandle(e.sourcePort) : sideHandle(sideTowards(e.source, e.target)),
     targetHandle: e.targetPort !== undefined ? portHandle(e.targetPort) : sideHandle(sideTowards(e.target, e.source)),
     type: "link",
-    data: { linkType: e.type, severity: marks.elements.get(e.key), label: e.label, lane: lanes.get(e.key) },
+    data: { linkType: e.type, severity: marks.elements.get(e.key), label: e.label, lane: lanes.get(e.key), lanePx: scene.lanePx },
     selected: e.key === selected,
   }));
   return { nodes, edges };

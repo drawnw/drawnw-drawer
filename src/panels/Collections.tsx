@@ -3,15 +3,16 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DocOp } from "@/model/docop";
 import { arr, isObject, items, str } from "@/model/draft";
-import { addCircuit, addSegment, removeItem, renameId, setField } from "@/model/ops";
-import { useDocumentStore } from "@/store/document";
+import { addCircuit, addSegment, removeItem, setField } from "@/model/ops";
+import { useWorkspace } from "@/store/workspace";
+import { renameElement } from "@/usecase/command/edit";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
 import type { Severity } from "@/diagram/marks";
 import { cn } from "@/lib/utils";
 
-const doc = () => useDocumentStore.getState().document;
-const apply = (ops: DocOp[]) => useDocumentStore.getState().apply(ops);
+const doc = () => useWorkspace.getState().facts;
+const apply = (ops: DocOp[]) => useWorkspace.getState().change(ops);
 const set = (path: (string | number)[]) => (v: unknown) => apply(setField(doc(), path, v));
 
 function Item({ title, severity, onDelete, children, testId }: { title: string; severity?: Severity; onDelete: () => void; children: React.ReactNode; testId?: string }) {
@@ -46,7 +47,7 @@ function AddButton({ label, onClick, testId }: { label: string; onClick: () => v
 }
 
 export function Circuits({ marks }: { marks: Map<number, Severity> }) {
-  const value = useDocumentStore((s) => s.document);
+  const value = useWorkspace((s) => s.facts);
   return (
     <div className="flex flex-col gap-3">
       {items(value, "circuits").map((c, i) => {
@@ -54,7 +55,7 @@ export function Circuits({ marks }: { marks: Map<number, Severity> }) {
         const p = (f: string) => ["circuits", i, f];
         return (
           <Item key={i} title={str(o.id) ?? `(circuits[${i}])`} severity={marks.get(i)} onDelete={() => apply(removeItem(doc(), "circuits", i))} testId={`circuit-${i}`}>
-            <TextField label="ID" value={o.id} onCommit={(v) => v !== "" && apply(renameId(doc(), "circuits", i, v))} />
+            <TextField label="ID" value={o.id} onCommit={(v) => v !== "" && renameElement("circuits", i, v)} />
             <TextField label="事業者 (provider)" value={o.provider} onCommit={set(p("provider"))} />
             <TextField label="サービス (service)" value={o.service} onCommit={set(p("service"))} />
             <TextField label="回線番号 (circuit_id)" value={o.circuit_id} onCommit={set(p("circuit_id"))} />
@@ -78,7 +79,7 @@ export function Circuits({ marks }: { marks: Map<number, Severity> }) {
 }
 
 export function Segments({ marks }: { marks: Map<number, Severity> }) {
-  const value = useDocumentStore((s) => s.document);
+  const value = useWorkspace((s) => s.facts);
   const areaIds = items(value, "areas").flatMap((a) => (isObject(a) && str(a.id) ? [str(a.id)!] : []));
   return (
     <div className="flex flex-col gap-3">
@@ -92,7 +93,7 @@ export function Segments({ marks }: { marks: Map<number, Severity> }) {
         };
         return (
           <Item key={i} title={str(o.id) ?? `(segments[${i}])`} severity={marks.get(i)} onDelete={() => apply(removeItem(doc(), "segments", i))} testId={`segment-${i}`}>
-            <TextField label="ID" value={o.id} onCommit={(v) => v !== "" && apply(renameId(doc(), "segments", i, v))} />
+            <TextField label="ID" value={o.id} onCommit={(v) => v !== "" && renameElement("segments", i, v)} />
             <TextField label="名前 (name)" value={o.name} onCommit={set(p("name"))} />
             <div className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">エリア (areas)</span>

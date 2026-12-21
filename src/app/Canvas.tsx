@@ -11,19 +11,21 @@ import {
   type XYPosition,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Graph } from "@/diagram/graph";
 import { edgeTypes, nodeTypes } from "@/diagram/types";
 import { type FlowEdge, type FlowNode, focusOf } from "@/diagram/flow";
-import { openFiles } from "@/io/open";
-import { type DropResult, dropNode } from "@/layout/drag";
-import { absoluteBox, type Box, type Positions } from "@/layout/elk";
 import { SegmentRegions } from "@/diagram/SegmentRegions";
-import { Legend } from "@/panels/Legend";
-import { useDocumentStore } from "@/store/document";
+import { SegmentLegend } from "@/panels/SegmentLegend";
 import { draggedPart, readPart } from "@/panels/partList";
+import type { Box } from "@/shared/grid";
+import type { Scene } from "@/shared/scene";
+import { useSession } from "@/store/session";
 import { useUiStore } from "@/store/ui";
+import { useWorkspace } from "@/store/workspace";
 import { cn } from "@/lib/utils";
-import { applyDrop, currentHints, deleteSelected, drawLine, dropPart, NEAR_REM, previewPart } from "./actions";
+import { applyDrop, type Drop, dropPart, planDrop, previewPart } from "@/usecase/command/drag";
+import { deleteShown, drawLine } from "@/usecase/command/edit";
+import { remoteElk } from "@/usecase/scene";
+import { openChosen } from "./open";
 import { T } from "./text";
 
 /** Where the pointer is on the screen. */
@@ -62,8 +64,13 @@ function draggable(n: FlowNode): boolean {
 /** The px of 1rem: the root font size, as the browser is set. */
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
-export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; edges: FlowEdge[]; graph: Graph; positions: Positions }) {
+const NO_SEGMENTS: string[] = [];
+
+export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: FlowEdge[]; scene: Scene | null }) {
   const { screenToFlowPosition, fitView, getInternalNode, getViewport, setCenter } = useReactFlow();
+  const facts = useWorkspace((s) => s.facts);
+  const view = useSession((s) => s.activeView);
+  const segments = useWorkspace((s) => s.views.find((v) => v.id === view)?.show.segments ?? NO_SEGMENTS);
   const editing = useUiStore((s) => s.mode === "edit");
   const select = useUiStore((s) => s.select);
   const fitRequest = useUiStore((s) => s.fitRequest);
@@ -81,25 +88,33 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       if (!editing || isTyping(e.target)) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
-        deleteSelected(graph, positions);
+        const selected = useUiStore.getState().selected;
+        if (scene && selected !== null) {
+          void deleteShown(scene.graph, selected);
+          useUiStore.getState().select(null);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, graph, positions]);
+  }, [editing, scene]);
 
   const onConnectEnd = useCallback(
     (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
       const from = state.fromNode?.id;
       const to = nodeAt(event);
-      if (from && to) drawLine(graph, from, to, positions);
+      if (!from || !to || !scene || view === null) return;
+      // Nothing moves in any view: a line is added to the diagrams as they are.
+      void drawLine(remoteElk, view, scene.graph, from, to, useUiStore.getState().linkType).then(
+        (ok) => ok || useUiStore.getState().setNotice(T.cannotConnect),
+      );
     },
-    [graph, positions],
+    [scene, view],
   );
 
-  // While dragging, the dragged node follows the pointer; the drop changes hints (and maybe the area).
+  // While dragging, the dragged node follows the pointer; the drop sets its row and column (and maybe its area).
   const [drag, setDrag] = useState<{ id: string; position: XYPosition } | null>(null);
-  const [marker, setMarker] = useState<DropResult["marker"] | null>(null);
+  const [marker, setMarker] = useState<Box | null>(null);
   const [into, setInto] = useState<Box | null>(null);
   // The nodes are rebuilt from the document on every change. React Flow forgets a node's measured
   // size and handles when it is given a new object without `measured`, and then cannot start a line
@@ -126,28 +141,18 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     () => (focus ? edges.map((e) => ({ ...e, data: { ...e.data, focus: focus.lines.has(e.id) ? ("on" as const) : ("off" as const) } })) : edges),
     [edges, focus],
   );
-  const dropOf = (event: MouseEvent | TouchEvent, n: Node): DropResult | null => {
+  const dropOf = (event: MouseEvent | TouchEvent, n: Node): Drop | null => {
     const abs = getInternalNode(n.id)?.internals.positionAbsolute;
-    if (!abs) return null;
-    const point = { x: abs.x + (n.width ?? 0) / 2, y: abs.y + (n.height ?? 0) / 2 };
-    // Area frames are compared by their left edge, not their centre (they can be wide).
-    const at = n.type === "area" ? { x: abs.x, y: point.y } : point;
-    // An area frame goes into the frame under the pointer.
-    return dropNode(
-      useDocumentStore.getState().document,
-      graph,
-      positions,
-      currentHints(),
-      n.id,
-      at,
-      screenToFlowPosition(clientPoint(event)),
-      NEAR_REM * remPx(),
-    );
+    if (!abs || !scene) return null;
+    const box = { x: abs.x, y: abs.y, width: n.width ?? 0, height: n.height ?? 0 };
+    // Its column by its left edge, its row by its middle; an area frame goes into the
+    // frame under the pointer.
+    return planDrop(scene, useWorkspace.getState().facts, n.id, box, { x: abs.x, y: abs.y + box.height / 2 }, screenToFlowPosition(clientPoint(event)), remPx());
   };
-  const showDrop = (r: DropResult | null) => {
+  const showDrop = (r: Drop | null) => {
     setMarker(r?.marker ?? null);
     // The frame a device or an area moves into is outlined.
-    setInto(r && (r.ops.length > 0 || r.loose) && r.marker.frame ? (absoluteBox(graph, positions, r.marker.frame) ?? null) : null);
+    setInto(r && (r.ops.length > 0 || r.looseArea) && r.frame !== null ? (scene?.coords[r.frame] ?? null) : null);
   };
   const onNodesChange = (changes: NodeChangeset<FlowNode>) => {
     const sized = changes.getByType("dimensions").filter((c) => c.dimensions);
@@ -164,26 +169,27 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     if (e.dataTransfer.files.length > 0) {
-      void openFiles([...e.dataTransfer.files]);
+      void openChosen([...e.dataTransfer.files]);
       return;
     }
     setMarker(null);
     setInto(null);
     const part = readPart(e.dataTransfer);
-    if (!part || !editing) return;
+    if (!part || !editing || !scene || view === null) return;
     // A part goes into the frame and at the place in its rows where it is dropped.
-    const key = dropPart(part, graph, positions, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
+    const key = dropPart(view, scene, part, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
     // It is where it was dropped: no need to bring it into view.
-    if (key) revealed.current.add(key);
+    revealed.current.add(key);
+    select(key);
   };
   // While a part is dragged from the parts list, show where it would go (as for a moved node).
   const onDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     const part = draggedPart();
-    if (!part || !editing) return;
-    const p = previewPart(part, graph, positions, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
-    setMarker(p.marker ?? null);
-    setInto(p.frame !== null ? (absoluteBox(graph, positions, p.frame) ?? null) : null);
+    if (!part || !editing || !scene) return;
+    const p = previewPart(scene, useWorkspace.getState().facts, part, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
+    setMarker(p?.marker ?? null);
+    setInto(p && p.frame !== null ? (scene.coords[p.frame] ?? null) : null);
   };
   const onDragLeave = (e: React.DragEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) return;
@@ -197,7 +203,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
   const revealed = useRef(new Set<string>());
   useEffect(() => {
     if (!selected?.startsWith("loose:") || revealed.current.has(selected)) return;
-    const box = absoluteBox(graph, positions, selected);
+    const box = scene?.coords[selected];
     const rect = pane.current?.getBoundingClientRect();
     if (!box || !rect) return;
     revealed.current.add(selected);
@@ -206,7 +212,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
     const top = box.y * zoom + y;
     const inView = left >= 0 && top >= 0 && left + box.width * zoom <= rect.width && top + box.height * zoom <= rect.height;
     if (!inView) void setCenter(box.x + box.width / 2, box.y + box.height / 2, { zoom, duration: 200 });
-  }, [selected, graph, positions, getViewport, setCenter]);
+  }, [selected, scene, getViewport, setCenter]);
 
   return (
     <div ref={pane} className="relative min-h-0 flex-1" onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop} data-testid="canvas">
@@ -219,7 +225,7 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
         onNodeDrag={(event, n) => showDrop(dropOf(event, n))}
         onNodeDragStop={(event, n) => {
           const r = dropOf(event, n);
-          if (r) applyDrop(r);
+          if (r && view !== null) applyDrop(view, r);
           setDrag(null);
           showDrop(null);
         }}
@@ -238,8 +244,8 @@ export function Canvas({ nodes, edges, graph, positions }: { nodes: FlowNode[]; 
       >
         <Background />
         <Controls showInteractive={false} />
-        <SegmentRegions graph={graph} positions={positions} />
-        <Legend />
+        {scene && <SegmentRegions facts={facts} scene={scene} segments={segments} />}
+        <SegmentLegend editing={editing} />
         {marker && (
           <ViewportPortal>
             <div

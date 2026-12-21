@@ -2,12 +2,12 @@
 import { useReactFlow } from "@xyflow/react";
 import { ChevronDown, ChevronUp, CircleAlert, TriangleAlert } from "lucide-react";
 import { T } from "@/app/text";
-import type { Diagnostic } from "@/core/protocol";
-import type { Graph } from "@/diagram/graph";
+import type { Diagnostic } from "@/shared/check";
+import type { Graph } from "@/shared/drawing";
 import { targetOf } from "@/diagram/marks";
 import { cn } from "@/lib/utils";
 import { useDiagnosticsStore } from "@/store/diagnostics";
-import { useDocumentStore } from "@/store/document";
+import { useWorkspace } from "@/store/workspace";
 import { useUiStore } from "@/store/ui";
 
 const FOCUS = { maxZoom: 1, duration: 300, padding: 0.4 };
@@ -17,7 +17,7 @@ function useFocus(graph: Graph) {
   return (d: Diagnostic) => {
     const ui = useUiStore.getState();
     ui.setView("diagram");
-    const t = targetOf(useDocumentStore.getState().document, d.pointer);
+    const t = targetOf(useWorkspace.getState().facts, d.pointer);
     switch (t.kind) {
       case "node":
       case "port":

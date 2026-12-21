@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { View } from "@/shared/view";
-import { newView } from "@/view/read";
 import { useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
 import { duplicateView } from "@/usecase/command/views";
@@ -17,7 +16,7 @@ const facts = {
   devices: [{ id: "rt", role: "router", area: "hq" }],
   segments: [{ id: "v10" }, { id: "v20" }],
 };
-const view = (id: string, over: Partial<View> = {}): View => ({ ...newView(id, "n.yaml", id.toUpperCase()), ...over });
+const view = (id: string, over: Partial<View> = {}): View => ({ id, drawnwLayout: "0.1.0", source: "n.yaml", kind: "diagram", title: id.toUpperCase(), show: {}, cells: [], ...over });
 // A server render reads a store's initial state: the tests copy the current one into it.
 const html = (el: React.ReactElement) => {
   Object.assign(useWorkspace.getInitialState(), useWorkspace.getState());
