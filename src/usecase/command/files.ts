@@ -151,17 +151,23 @@ export const stemOf = (name: string) => name.replace(/(\.drawnw)?\.ya?ml$/i, "")
 // eslint-disable-next-line no-control-regex
 const safe = (title: string) => title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim() || "_";
 
+/** A view's file as it would be written. */
+export interface ViewFile extends Entry {
+  /** The view's id. */
+  view: string;
+}
+
 /**
- * The files to write: the drawnw file (as opened while its content is unchanged)
- * and every view, with the cell of every element (frames arranged automatically too). Cells
- * of elements not drawn are kept; those of elements no longer there are dropped.
+ * The view files to write: every view, with the cell of every element (frames
+ * arranged automatically too). Cells of elements not drawn are kept; those of elements no longer
+ * there are dropped. Named `<drawnw file>.<title>.drawnw-layout.yaml`.
  */
-export async function filesToSave(elk: Elk): Promise<Entry[]> {
+export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
   const s = useWorkspace.getState();
   const session = useSession.getState();
   const name = s.source?.name ?? NEW_NAME;
   const stem = stemOf(name);
-  const out: Entry[] = [{ path: name, text: factsText(s) }];
+  const out: ViewFile[] = [];
   const used = new Set([name]);
   for (const view of s.views) {
     const plan = await planOf(elk, s.facts, view, looseOf(session, view.id));
@@ -174,9 +180,19 @@ export async function filesToSave(elk: Elk): Promise<Entry[]> {
     let path = `${stem}.${safe(view.title)}.drawnw-layout.yaml`;
     for (let n = 2; used.has(path); n++) path = `${stem}.${safe(view.title)} ${n}.drawnw-layout.yaml`;
     used.add(path);
-    out.push({ path, text: writeView({ ...view, source: name, cells }, s.facts) });
+    out.push({ view: view.id, path, text: writeView({ ...view, source: name, cells }, s.facts) });
   }
   return out;
+}
+
+/**
+ * The files to write: the drawnw file (as opened while its content is unchanged)
+ * and every view (`viewFiles`).
+ */
+export async function filesToSave(elk: Elk): Promise<Entry[]> {
+  const s = useWorkspace.getState();
+  const views = await viewFiles(elk);
+  return [{ path: s.source?.name ?? NEW_NAME, text: factsText(s) }, ...views.map(({ path, text }) => ({ path, text }))];
 }
 
 /** Saves: each file downloaded in turn, or all in one ZIP. No question is asked. */

@@ -1,15 +1,44 @@
-// The YAML tab: read-only, with check results underlined.
-// Loaded on first use (Monaco is large).
-import { useEffect, useRef } from "react";
+// The YAML tab: the files as they would be written, read-only — the
+// drawnw file with check results underlined, and the file of each view. Loaded on first use
+// (Monaco is large).
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import { useDiagnosticsStore } from "@/store/diagnostics";
+import { useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
-import { factsText } from "@/usecase/command/files";
+import { factsText, NEW_NAME, viewFiles, type ViewFile } from "@/usecase/command/files";
+import { remoteElk } from "@/usecase/scene";
 import { monaco } from "./monaco";
+
+/** The view files, written again whenever the facts, the views or the loose "?" / "×" change. */
+function useViewFiles(): ViewFile[] {
+  const facts = useWorkspace((s) => s.facts);
+  const views = useWorkspace((s) => s.views);
+  const loose = useSession((s) => s.loose);
+  const [files, setFiles] = useState<ViewFile[]>([]);
+  useEffect(() => {
+    let current = true;
+    viewFiles(remoteElk).then(
+      (f) => current && setFiles(f),
+      () => current && setFiles([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [facts, views, loose]);
+  return files;
+}
 
 export default function YamlView() {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const text = useWorkspace((s) => factsText(s));
+  const factsName = useWorkspace((s) => s.source?.name ?? NEW_NAME);
+  const factsYaml = useWorkspace((s) => factsText(s));
+  const files = useViewFiles();
+  // The file shown: the drawnw file (null) or a view's (its id).
+  const [shown, setShown] = useState<string | null>(null);
+  const file = shown !== null ? files.find((f) => f.view === shown) : undefined;
+  const text = file ? file.text : factsYaml;
   const checked = useDiagnosticsStore((s) => s.yaml);
   const diagnostics = useDiagnosticsStore((s) => s.result?.diagnostics);
 
@@ -41,9 +70,9 @@ export default function YamlView() {
   useEffect(() => {
     const model = editor.current?.getModel();
     if (!model) return;
-    // Spans refer to the checked text; skip them while the check of this text is pending.
+    // Spans refer to the checked text (the drawnw file); skip them while its check is pending.
     const markers =
-      checked === text
+      !file && checked === text
         ? (diagnostics ?? []).flatMap((d) =>
             d.span
               ? [
@@ -60,7 +89,29 @@ export default function YamlView() {
           )
         : [];
     monaco.editor.setModelMarkers(model, "drawnw", markers);
-  }, [text, checked, diagnostics]);
+  }, [text, file, checked, diagnostics]);
 
-  return <div ref={host} className="h-full w-full" data-testid="yaml-view" />;
+  const tab = (key: string | null, name: string) => (
+    <button
+      key={key ?? ""}
+      type="button"
+      role="tab"
+      aria-selected={(file?.view ?? null) === key}
+      title={name}
+      data-testid={key === null ? "yaml-file-facts" : `yaml-file-${key}`}
+      onClick={() => setShown(key)}
+      className={cn("max-w-72 truncate px-3 py-1 text-xs", (file?.view ?? null) === key ? "border-b-2 border-primary font-semibold" : "text-muted-foreground")}
+    >
+      {name}
+    </button>
+  );
+  return (
+    <div className="flex h-full w-full flex-col">
+      <div className="flex overflow-x-auto border-b" role="tablist" aria-label="ファイル">
+        {tab(null, factsName)}
+        {files.map((f) => tab(f.view, f.path))}
+      </div>
+      <div ref={host} className="min-h-0 w-full flex-1" data-testid="yaml-view" />
+    </div>
+  );
 }

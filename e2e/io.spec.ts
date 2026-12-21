@@ -152,3 +152,23 @@ test("the YAML tab shows the text with check results underlined", async ({ page 
   await page.getByTestId("problems-toggle").click();
   await page.screenshot({ path: "test-results/yaml.png" });
 });
+
+test("the YAML tab shows the file of each view, as it would be written", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("open-input").setInputFiles(REFERENCE);
+  await expect(node(page, "device:hq-rt01")).toBeVisible();
+  await page.getByTestId("view-add").click();
+  await page.getByTestId("view-yaml").click();
+  const lines = page.getByTestId("yaml-view").locator(".view-lines");
+  await expect(lines).toContainText("drawnw:");
+  const tabs = page.locator('[data-testid^="yaml-file-"]');
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(2)).toHaveText("reference_example.新しい図.drawnw-layout.yaml");
+  await tabs.nth(2).click();
+  await expect(lines).toContainText('drawnwLayout: "0.1.0"');
+  await expect(lines).toContainText("title: 新しい図");
+  await expect(lines).toContainText("device: hq-rt01");
+  // Back to the drawnw file.
+  await page.getByTestId("yaml-file-facts").click();
+  await expect(lines).toContainText("drawnw:");
+});
