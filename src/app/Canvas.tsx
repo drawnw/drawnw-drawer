@@ -105,7 +105,8 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
       const to = nodeAt(event);
       if (!from || !to || !scene || view === null) return;
       // Nothing moves in any view: a line is added to the diagrams as they are.
-      void drawLine(remoteElk, view, scene.graph, from, to, useUiStore.getState().linkType).then(
+      // Drawn as a cable; its type is changed in its properties.
+      void drawLine(remoteElk, view, scene.graph, from, to, "cable").then(
         (ok) => ok || useUiStore.getState().setNotice(T.cannotConnect),
       );
     },

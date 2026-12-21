@@ -135,7 +135,6 @@ test("view mode hides editing", async ({ page }) => {
   await expect(node(page, "device:hq-rt01")).toBeVisible();
   await page.getByTestId("mode-view").click();
   await expect(page.getByTestId("part-area")).toHaveCount(0);
-  await expect(page.getByTestId("linktype-cable")).toHaveCount(0);
   await expect(page.locator(".grip")).toHaveCount(0);
   await node(page, "device:hq-rt01").click();
   await expect(page.getByTestId("prop-id")).toHaveAttribute("readonly", "");

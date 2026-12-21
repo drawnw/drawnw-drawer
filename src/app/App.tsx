@@ -9,7 +9,6 @@ import { toFlow } from "@/diagram/flow";
 import { marksOf } from "@/diagram/marks";
 import { isObject, labelOf } from "@/model/draft";
 import { ExportButton } from "@/panels/ExportButton";
-import { LinkTypePicker } from "@/panels/LinkTypePicker";
 import { Parts } from "@/panels/Parts";
 import { Problems } from "@/panels/Problems";
 import { SidePanel } from "@/panels/SidePanel";
@@ -71,7 +70,6 @@ function Header() {
       </ToggleGroup>
       {mode === "edit" && <UndoRedo />}
       <div className="ml-auto flex items-center gap-4">
-        {mode === "edit" && <LinkTypePicker />}
         <input
           ref={input}
           type="file"

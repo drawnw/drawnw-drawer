@@ -37,7 +37,6 @@ test("creates a circuit from a carrier link", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("part-router").click();
   await page.getByTestId("part-cloud").click();
-  await page.getByTestId("linktype-carrier").click();
 
   const grip = node(page, "device:router-1").locator(".grip-right");
   await node(page, "device:router-1").hover();
@@ -49,6 +48,9 @@ test("creates a circuit from a carrier link", async ({ page }) => {
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
 
   await page.locator(".react-flow__edge").first().click({ force: true });
+  // A line is drawn as a cable; its type is changed in its properties.
+  await page.getByTestId("prop-link-type").click();
+  await page.getByRole("option", { name: "回線 (carrier)" }).click();
   await page.getByTestId("new-circuit").click();
   await expect(page.getByTestId("tab-circuits")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("circuit-0")).toContainText("circuit-1");
