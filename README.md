@@ -33,3 +33,7 @@ drawnw-core を同じ親ディレクトリに clone しておく (別の場所�
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
 | `npm test` | 単体テスト (Vitest) |
 | `npm run test:e2e` | ブラウザのテスト (Playwright、本番ビルドに対して実行)。初回は `npx playwright install chromium` |
+
+## ライセンス
+
+[MIT License](LICENSE-MIT) と [Apache License 2.0](LICENSE-APACHE) のどちらかを選んで使える (MIT OR Apache-2.0)。
