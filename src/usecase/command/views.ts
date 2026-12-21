@@ -7,7 +7,7 @@ import { redoStep, undoStep, useWorkspace } from "@/store/workspace";
 
 let viewCount = 0;
 /** A new view id, distinct from those open (ids are not saved). */
-function nextId(views: readonly View[]): string {
+export function nextViewId(views: readonly View[]): string {
   let id: string;
   do id = `view-${++viewCount}`;
   while (views.some((v) => v.id === id));
@@ -24,7 +24,7 @@ export function freeTitle(views: readonly View[], title: string): string {
 /** Adds a view of the facts open (everything shown, nothing placed) and shows it. Returns its id. */
 export function addView(title: string): string {
   const { views, source } = useWorkspace.getState();
-  const id = nextId(views);
+  const id = nextViewId(views);
   const view = newView(id, source?.name ?? "", freeTitle(views, title));
   useWorkspace.getState().change([], (vs) => [...vs, view]);
   useSession.getState().setActiveView(id);
