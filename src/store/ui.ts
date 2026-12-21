@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 export type Mode = "edit" | "view";
-export type SidePanel = "properties" | "show" | "circuits" | "segments";
+export type SidePanel = "properties" | "circuits" | "segments";
 export type CenterView = "diagram" | "yaml";
 
 export interface UiState {

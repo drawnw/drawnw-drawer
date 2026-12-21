@@ -51,15 +51,14 @@ test("views made, dragged, joined and shown differently are the same after savin
   await page.getByTestId("open-input").setInputFiles(REFERENCE);
   await expect(node(page, "device:hq-rt01")).toBeVisible();
 
-  // A second view without the branch.
+  // A second view drawing the staff segment.
   await page.getByTestId("view-add").click();
-  await page.getByTestId("tab-show").click();
-  await page.getByTestId("show-exclude-areas-br01").check();
-  await expect(node(page, "area:br01")).toHaveCount(0);
+  await page.getByTestId("legend-hq-staff").check();
+  await expect(page.getByTestId("segment-region-hq-staff")).toBeVisible();
 
   // In the first: the core switch dragged beside the router, and a new line.
   await page.locator('[role="tab"][data-testid^="view-tab-"]').first().click();
-  await expect(node(page, "area:br01")).toBeVisible();
+  await expect(page.getByTestId("segment-region-hq-staff")).toHaveCount(0);
   const rt = await settledBox(page, "device:hq-rt01");
   const core = await settledBox(page, "device:hq-core01");
   await page.mouse.move(core.x + core.width / 2, core.y + core.height / 2);

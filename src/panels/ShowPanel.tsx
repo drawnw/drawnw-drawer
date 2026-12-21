@@ -1,5 +1,5 @@
 // What the view shown draws (spec show): the elements included and excluded, and
-// the link types. Read only when viewing.
+// the link types. Read only when viewing. Not shown for now: its tab is hidden.
 import { useMemo } from "react";
 import { T } from "@/app/text";
 import { LINK_TYPE_LABEL, ROLE_LABEL } from "@/model/labels";

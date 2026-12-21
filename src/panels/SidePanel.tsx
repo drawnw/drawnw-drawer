@@ -5,17 +5,14 @@ import { cn } from "@/lib/utils";
 import { type SidePanel as Tab, useUiStore } from "@/store/ui";
 import { Circuits, Segments } from "./Collections";
 import { Properties } from "./Properties";
-import { ShowPanel } from "./ShowPanel";
 
 const TABS: { tab: Tab; label: string }[] = [
   { tab: "properties", label: "プロパティ" },
-  { tab: "show", label: "表示" },
   { tab: "circuits", label: "回線" },
   { tab: "segments", label: "セグメント" },
 ];
 
 export function SidePanel({ graph, marks }: { graph: Graph; marks: Marks }) {
-  const editing = useUiStore((s) => s.mode === "edit");
   const panel = useUiStore((s) => s.panel);
   const setPanel = useUiStore((s) => s.setPanel);
   return (
@@ -37,7 +34,6 @@ export function SidePanel({ graph, marks }: { graph: Graph; marks: Marks }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {panel === "properties" && <Properties graph={graph} />}
-        {panel === "show" && <ShowPanel editing={editing} />}
         {panel === "circuits" && <Circuits marks={marks.circuits} />}
         {panel === "segments" && <Segments marks={marks.segments} />}
       </div>
