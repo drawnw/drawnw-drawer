@@ -11,13 +11,13 @@ import { emptyDocument, isObject, str } from "@/model/draft";
 import { isViewValue, newView, readView } from "@/view/read";
 import { writeView } from "@/view/write";
 import { looseOf, useSession } from "@/store/session";
-import { factsUnchanged, type Source, useWorkspace, type WorkspaceState } from "@/store/workspace";
+import { factsUnchanged, NEW_FILE_NAME, type Source, useWorkspace, type WorkspaceState } from "@/store/workspace";
 import { planOf } from "../scene";
 import { isLooseKey } from "./cells";
 import { nextViewId } from "./views";
 
 /** The name of a new drawnw file. */
-export const NEW_NAME = "network.drawnw.yaml";
+export const NEW_NAME = NEW_FILE_NAME;
 
 /** Why a file was not used. */
 export type Problem =
@@ -87,10 +87,12 @@ export async function openEntries(entries: readonly Entry[], parse: (text: strin
   const session = useSession.getState();
   if (!facts) {
     // Views of the drawnw file open.
-    const name = ws.source?.name;
+    // Named by the name as opened, or as changed.
+    const names = [ws.source?.name, ws.fileName].filter((n): n is string => n !== undefined);
     const added: View[] = [];
     for (const v of views) {
-      if (name !== undefined && sourceIs(v.path, str((v.value as Record<string, unknown>).source) ?? "", name)) added.push(readView(v.value, nextViewId([...ws.views, ...added])));
+      const source = str((v.value as Record<string, unknown>).source) ?? "";
+      if (names.some((n) => sourceIs(v.path, source, n))) added.push(readView(v.value, nextViewId([...ws.views, ...added])));
       else problems.push({ path: v.path, reason: "noSource" });
     }
     if (added.length > 0) {
@@ -126,6 +128,20 @@ export async function openFiles(files: readonly File[]): Promise<Problem[]> {
  */
 export function factsText(s: Pick<WorkspaceState, "facts" | "source">): string {
   return s.source && factsUnchanged(s) ? s.source.text : toYaml(s.facts);
+}
+
+/**
+ * Changes the drawnw file's name: the files are written under it, the view files are
+ * named by it and their `source` says it. Without `.yaml` / `.yml`, `.drawnw.yaml` is added;
+ * characters file names cannot have (a folder's `/` too) become `_`. Returns false for an empty name.
+ */
+export function renameFile(input: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  let name = input.trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+  if (name === "") return false;
+  if (!/\.ya?ml$/i.test(name)) name = `${name}.drawnw.yaml`;
+  useWorkspace.getState().setFileName(name);
+  return true;
 }
 
 /** Starts a new drawnw file, with a view of everything. */
@@ -165,7 +181,7 @@ export interface ViewFile extends Entry {
 export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
   const s = useWorkspace.getState();
   const session = useSession.getState();
-  const name = s.source?.name ?? NEW_NAME;
+  const name = s.fileName;
   const stem = stemOf(name);
   const out: ViewFile[] = [];
   const used = new Set([name]);
@@ -192,7 +208,7 @@ export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
 export async function filesToSave(elk: Elk): Promise<Entry[]> {
   const s = useWorkspace.getState();
   const views = await viewFiles(elk);
-  return [{ path: s.source?.name ?? NEW_NAME, text: factsText(s) }, ...views.map(({ path, text }) => ({ path, text }))];
+  return [{ path: s.fileName, text: factsText(s) }, ...views.map(({ path, text }) => ({ path, text }))];
 }
 
 /** Saves: each file downloaded in turn, or all in one ZIP. No question is asked. */

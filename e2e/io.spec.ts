@@ -172,3 +172,19 @@ test("the YAML tab shows the file of each view, as it would be written", async (
   await page.getByTestId("yaml-file-facts").click();
   await expect(lines).toContainText("drawnw:");
 });
+
+test("the drawnw file can be renamed in the network's properties, the view files following", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("open-input").setInputFiles(REFERENCE);
+  await expect(node(page, "device:hq-rt01")).toBeVisible();
+  await expect(page.getByTestId("prop-file-name")).toHaveValue("reference_example.yaml");
+  await page.getByTestId("prop-file-name").fill("tokyo");
+  await page.getByTestId("prop-file-name").press("Enter");
+  await expect(page.getByTestId("prop-file-name")).toHaveValue("tokyo.drawnw.yaml");
+  await page.getByTestId("view-yaml").click();
+  const tabs = page.locator('[data-testid^="yaml-file-"]');
+  await expect(tabs.nth(0)).toHaveText("tokyo.drawnw.yaml");
+  await expect(tabs.nth(1)).toHaveText("tokyo.サンプル社ネットワーク.drawnw-layout.yaml");
+  await tabs.nth(1).click();
+  await expect(page.getByTestId("yaml-view").locator(".view-lines")).toContainText("source: tokyo.drawnw.yaml");
+});

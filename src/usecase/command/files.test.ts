@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { unzip, zip } from "@/io/entries";
 import { useSession } from "@/store/session";
-import { useWorkspace } from "@/store/workspace";
+import { isDirty, useWorkspace } from "@/store/workspace";
 import { planOf } from "../scene";
-import { filesToSave, losesComments, newWorkspace, openEntries, stemOf } from "./files";
+import { filesToSave, losesComments, newWorkspace, openEntries, renameFile, stemOf } from "./files";
 import { editView } from "./views";
 
 const elk = new ELK();
@@ -77,6 +77,24 @@ describe("save", () => {
     expect(view.match(/area: /g)).toHaveLength(1);
     const plan = await planOf(elk, ws().facts, ws().views[0]!);
     expect(plan.board.items.find((i) => i.key === "device:d1")!.frame).toBe("area:?");
+  });
+
+  it("writes under the name the drawnw file is renamed to, the views naming it", async () => {
+    await openEntries([{ path: "net.drawnw.yaml", text }], core);
+    expect(isDirty(ws())).toBe(false);
+    expect(renameFile("  ")).toBe(false);
+    expect(renameFile("tokyo/office")).toBe(true);
+    expect(ws().fileName).toBe("tokyo_office.drawnw.yaml");
+    expect(isDirty(ws())).toBe(true);
+    renameFile("hq.yml");
+    const files = await filesToSave(elk);
+    expect(files.map((f) => f.path)).toEqual(["hq.yml", "hq.サンプル社ネットワーク.drawnw-layout.yaml"]);
+    expect(files[0]!.text).toBe(text);
+    expect(files[1]!.text).toContain("source: hq.yml");
+    // Opened again from those files, the view goes with the drawnw file.
+    expect(await openEntries(files, core)).toEqual([]);
+    expect(ws().fileName).toBe("hq.yml");
+    expect(ws().views).toHaveLength(1);
   });
 
   it("writes the drawnw file as opened while unchanged", async () => {

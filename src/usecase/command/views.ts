@@ -23,9 +23,9 @@ export function freeTitle(views: readonly View[], title: string): string {
 
 /** Adds a view of the facts open (everything shown, nothing placed) and shows it. Returns its id. */
 export function addView(title: string): string {
-  const { views, source } = useWorkspace.getState();
+  const { views, fileName } = useWorkspace.getState();
   const id = nextViewId(views);
-  const view = newView(id, source?.name ?? "", freeTitle(views, title));
+  const view = newView(id, fileName, freeTitle(views, title));
   useWorkspace.getState().change([], (vs) => [...vs, view]);
   useSession.getState().setActiveView(id);
   return id;

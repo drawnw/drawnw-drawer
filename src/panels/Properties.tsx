@@ -13,6 +13,7 @@ import { pointer } from "@/model/docop";
 import { T } from "@/app/text";
 import { useWorkspace } from "@/store/workspace";
 import { changeFacts, deleteShown, renameElement, renameIface } from "@/usecase/command/edit";
+import { renameFile } from "@/usecase/command/files";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
 import { asText } from "./format";
@@ -51,6 +52,15 @@ function IdField({ collection, index, value }: { collection: "areas" | "devices"
   );
 }
 
+/**
+ * The drawnw file's name: the files are written under it. Not part of the drawnw file,
+ * so not in the history.
+ */
+function FileNameField() {
+  const name = useWorkspace((s) => s.fileName);
+  return <TextField label="ファイル名" value={name} onCommit={(v) => void renameFile(v)} testId="prop-file-name" />;
+}
+
 function NetworkProps({ value }: { value: unknown }) {
   const n = isObject(value) && isObject(value.network) ? value.network : {};
   const ensure = (field: string) => (v: unknown) =>
@@ -60,6 +70,7 @@ function NetworkProps({ value }: { value: unknown }) {
       <TextField label="ID" value={n.id} onCommit={(v) => v !== "" && ensure("id")(v)} testId="prop-network-id" />
       <TextField label="名前 (name)" value={n.name} onCommit={ensure("name")} testId="prop-network-name" />
       <TextField label="補足 (description)" value={n.description} onCommit={ensure("description")} />
+      <FileNameField />
     </Section>
   );
 }
