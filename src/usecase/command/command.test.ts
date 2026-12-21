@@ -89,6 +89,16 @@ describe("drag", () => {
     expect(ws().facts).toEqual(reference);
   });
 
+  it("moves a device alone on its row along it: a vertical marker, nothing else moved", async () => {
+    const scene = await sceneOf(elk, reference, shown());
+    const box = scene.coords["device:hq-floor01"]!;
+    const y = box.y + box.height / 2;
+    const drop = planDrop(scene, reference, "device:hq-floor01", box, { x: box.x + 60, y }, { x: box.x + 60, y }, 16)!;
+    expect(drop.marker.height).toBeGreaterThan(drop.marker.width);
+    expect(drop.cells["device:hq-floor01"]!.row).toBe(scene.grid["device:hq-floor01"]!.row);
+    for (const [k, c] of Object.entries(drop.cells)) if (k !== "device:hq-floor01") expect(c, k).toEqual(scene.grid[k]);
+  });
+
   it("makes a new column or row just right of or below its own frame, and leaves it further away", async () => {
     const scene = await sceneOf(elk, reference, shown());
     const box = scene.coords["device:hq-floor01"]!;

@@ -82,7 +82,8 @@ const GAP = 12;
 /**
  * The cell for `key` dropped in `frame` with its left edge at `point.x` and its middle at
  * `point.y`:
- * - on a row whose height holds the point, else on a new row between the rows (the rows below move down)
+ * - on a row whose height holds the point, else on a new row between the rows (the rows below move down).
+ *   Moved within its frame, its own row is one of them, though it be alone there
  * - in the column at its left edge: a free column is taken; a column taken is taken from its
  *   element, which moves right with the rest of the row. With its centre right of everything in
  *   the frame, in a new column after the last
@@ -93,10 +94,14 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
     .filter((i) => i.frame === frame && i.key !== key && grid[i.key] !== undefined && coords[i.key] !== undefined)
     .map((i) => ({ key: i.key, cell: grid[i.key]!, box: coords[i.key]! }));
 
+  // Moved within its frame, where it is now counts for its row: alone on a row, it can still be
+  // moved along it (not taken for a new row).
+  const self = board.items.find((i) => i.key === key)?.frame === frame && grid[key] && coords[key] ? [{ key, cell: grid[key]!, box: coords[key]! }] : [];
+  const banded = [...members, ...self];
   // Rows as drawn: the band from the top of the highest member to the bottom of the lowest.
-  const rows = [...new Set(members.map((m) => m.cell.row))].sort((a, b) => a - b);
+  const rows = [...new Set(banded.map((m) => m.cell.row))].sort((a, b) => a - b);
   const band = (r: number) => {
-    const on = members.filter((m) => m.cell.row === r);
+    const on = banded.filter((m) => m.cell.row === r);
     return { top: Math.min(...on.map((m) => m.box.y)), bottom: Math.max(...on.map((m) => m.box.y + m.box.height)) };
   };
   const moved: Grid = {};
