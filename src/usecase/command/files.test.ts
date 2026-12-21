@@ -67,6 +67,18 @@ describe("save", () => {
     expect(stemOf("x.yml")).toBe("x");
   });
 
+  it("writes no cell for the frame of devices without an area, and takes an area \"?\" for an area", async () => {
+    const facts = { drawnw: "0.2.1", network: { id: "n" }, areas: [{ id: "?" }], devices: [{ id: "d1", area: "?" }, { id: "d2" }] };
+    const yaml = `drawnw: "0.2.1"\nnetwork: { id: n }\nareas:\n  - id: "?"\ndevices:\n  - { id: d1, area: "?" }\n  - { id: d2 }\n`;
+    expect(await openEntries([{ path: "n.yaml", text: yaml }], core)).toEqual([]);
+    expect(ws().facts).toEqual(facts);
+    const view = (await filesToSave(elk))[1]!.text;
+    expect(view).toContain('{ area: "?", row: 0, column: 0 }');
+    expect(view.match(/area: /g)).toHaveLength(1);
+    const plan = await planOf(elk, ws().facts, ws().views[0]!);
+    expect(plan.board.items.find((i) => i.key === "device:d1")!.frame).toBe("area:?");
+  });
+
   it("writes the drawnw file as opened while unchanged", async () => {
     await openEntries([{ path: "n.yaml", text }], core);
     expect((await filesToSave(elk))[0]!.text).toBe(text);

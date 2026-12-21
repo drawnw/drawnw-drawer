@@ -42,23 +42,6 @@ export function frameNear(board: Board, coords: Coords, point: Point, near: numb
   return found;
 }
 
-/**
- * The frame a dragged element goes into, when it is in `own`: the innermost frame at
- * `point`; but just outside `own` on its right or bottom (within `near`), still `own`, so that a
- * new column or row can be made at its end (frames fit what they hold, so there is no room for it
- * inside). That holds where the point is in a frame holding `own`, or in none; inside any other
- * frame, it goes into that frame. `except`: frames that cannot be it.
- */
-export function frameFrom(board: Board, coords: Coords, own: Key | null, point: Point, near: number, except: ReadonlySet<Key> = new Set()): Key | null {
-  const at = frameAt(board, coords, point, except);
-  const b = own !== null ? coords[own] : undefined;
-  if (own === null || !b || at === own || except.has(own)) return at;
-  const holding = new Set<Key | null>([null]);
-  for (let f: Key | null = board.frames.find((x) => x.key === own)?.parent ?? null; f !== null; f = board.frames.find((x) => x.key === f)?.parent ?? null) holding.add(f);
-  const beside = point.x >= b.x && point.x <= b.x + b.width + near && point.y >= b.y && point.y <= b.y + b.height + near;
-  return beside && holding.has(at) ? own : at;
-}
-
 /** The frame itself and every frame inside it. */
 export function framesWithin(board: Board, frame: Key): Set<Key> {
   const out = new Set([frame]);
@@ -71,13 +54,24 @@ export interface Placement {
   cell: Cell;
   /** The new cells of the other members of the frame that moved to make room (a new row, a column taken). */
   moved: Grid;
-  /** Where it goes, for the drop indicator: a vertical bar on a row, a horizontal one for a new row. */
+  /**
+   * Where it goes, for the drop indicator: a vertical bar on a row, a horizontal one for a new row.
+   * Kept inside the frame, though a new column or row is outside it until the frame grows.
+   */
   marker: Box;
+  /**
+   * Where it will be drawn, for its shadow: the cell's place, at its size now. Kept inside the
+   * frame like the marker: at the frame's right or bottom edge for a new column or row at its end
+   * (outside the frame until it grows).
+   */
+  ghost: Box;
 }
 
 /** Thickness of the drop indicator. */
 export const BAR = 4;
 const GAP = 12;
+/** How far inside its frame's edge a drop indicator is kept. */
+const INSET = 6;
 
 /**
  * The cell for `key` dropped in `frame` with its left edge at `point.x` and its middle at
@@ -107,6 +101,8 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
   const moved: Grid = {};
   let row = rows.find((r) => point.y >= band(r).top && point.y <= band(r).bottom);
   let newRow: Box | undefined;
+  /** For a new row: where the ghost's middle goes (a row's spacing below the row above, or above the row below). */
+  let newMiddle: number | undefined;
   if (row === undefined) {
     // A new row: after the rows above the point; the rows below move down by one.
     const above = rows.filter((r) => band(r).bottom < point.y);
@@ -117,16 +113,22 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
     const bottom = below.length > 0 ? band(below[0]!).top : undefined;
     const y = top !== undefined && bottom !== undefined ? (top + bottom) / 2 : top !== undefined ? top + GAP : bottom !== undefined ? bottom - GAP : point.y;
     newRow = { x: 0, y: y - BAR / 2, width: 0, height: BAR };
+    // The spacing of rows, as drawn between two of them (else a usual one).
+    const gaps = rows.slice(1).map((r, i) => band(r).top - band(rows[i]!).bottom);
+    const spacing = gaps.length > 0 ? Math.min(...gaps) : 3.5 * 16;
+    newMiddle = top !== undefined ? top + spacing + size.height / 2 : bottom !== undefined ? bottom - spacing - size.height / 2 : point.y;
   }
 
   // Columns as drawn: the left edge of column c, from a member and the step between columns.
   const byColumn = [...members].sort((a, b) => a.cell.column - b.cell.column);
   const first = byColumn[0];
   const last = byColumn[byColumn.length - 1];
+  // A column is as wide as the widest in the frame (and a gap): wider, if what is dropped is wider.
+  const widest = Math.max(0, ...banded.map((m) => m.box.width));
   const step =
     first && last && last.cell.column > first.cell.column
-      ? (last.box.x - first.box.x) / (last.cell.column - first.cell.column)
-      : Math.max(size.width, ...members.map((m) => m.box.width)) + 4 * 16;
+      ? (last.box.x - first.box.x) / (last.cell.column - first.cell.column) + Math.max(0, size.width - widest)
+      : Math.max(size.width, widest) + 4 * 16;
   const left = (c: number) => (first ? first.box.x + (c - first.cell.column) * step : point.x);
   // Its centre right of everything in the frame: a new column at the end.
   const end = members.length > 0 && point.x + size.width / 2 > Math.max(...members.map((m) => m.box.x + m.box.width));
@@ -138,10 +140,29 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
     for (const m of onRow) if (m.cell.column >= column) moved[m.key] = { row: (moved[m.key] ?? m.cell).row, column: m.cell.column + 1 };
   }
 
-  const height = Math.max(size.height, ...onRow.map((m) => m.box.height));
+  // Items of a row are centred on it.
+  const existing = newRow === undefined && rows.includes(row);
+  const middle = existing ? (band(row).top + band(row).bottom) / 2 : point.y;
+  const height = Math.max(size.height, existing ? band(row).bottom - band(row).top : 0);
   const xs = [...members.map((m) => m.box.x), point.x];
-  const marker = newRow
+  let marker = newRow
     ? { ...newRow, x: Math.min(...xs), width: Math.max(...members.map((m) => m.box.x + m.box.width), point.x + size.width) - Math.min(...xs) }
-    : { x: left(column) - GAP - BAR / 2, y: onRow[0]?.box.y ?? point.y - size.height / 2, width: BAR, height };
-  return { cell: { row, column }, moved, marker };
+    : { x: left(column) - GAP - BAR / 2, y: middle - height / 2, width: BAR, height };
+  let ghost = { x: first ? left(column) : point.x, y: (newMiddle ?? middle) - size.height / 2, width: size.width, height: size.height };
+  // Inside the frame: a new column or row at its end is outside it until it grows, so the shadow
+  // and the bar are drawn at its right or bottom edge, together.
+  const fb = frame !== null ? coords[frame] : undefined;
+  if (fb) {
+    const dx = Math.min(0, fb.x + fb.width - INSET - (ghost.x + ghost.width));
+    const dy = Math.min(0, fb.y + fb.height - INSET - (ghost.y + ghost.height));
+    // A column: the shadow at the right edge, the bar left of it as usual.
+    ghost = { ...ghost, x: ghost.x + dx };
+    if (!newRow) marker = { ...marker, x: marker.x + dx, y: marker.y + dy };
+    const x = Math.max(fb.x + INSET, Math.min(marker.x, fb.x + fb.width - INSET - marker.width));
+    const y = Math.max(fb.y + INSET, Math.min(marker.y, fb.y + fb.height - INSET - marker.height));
+    marker = { x, y, width: Math.min(marker.width, fb.width - 2 * INSET), height: marker.height };
+    // A row: the bar at the bottom edge (under the last row), the shadow just above it.
+    if (dy < 0) ghost = { ...ghost, y: newRow ? marker.y - 2 - ghost.height : ghost.y + dy };
+  }
+  return { cell: { row, column }, moved, marker, ghost };
 }

@@ -7,8 +7,11 @@ import { itemKeys, linkKey, type Placeholder, placeholderKeys, readEndpoint } fr
 
 export type { AreaFrame, Graph, GraphEdge, GraphNode };
 
-/** The frame for devices without a (known) area. */
-export const UNASSIGNED = "area:?";
+/**
+ * The frame for devices without a (known) area. Not an area: its key is not `area:<id>`, so it is
+ * never taken for an area (whatever its id, even "?") nor written in a view (it has no cell).
+ */
+export const UNASSIGNED = "frame:unassigned";
 
 /** Keys of loose "?" / "×" placed from the parts list (store/session): `loose:<kind>:<n>`. */
 export function looseKind(key: string): Placeholder {

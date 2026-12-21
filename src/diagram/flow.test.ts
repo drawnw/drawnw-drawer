@@ -162,7 +162,7 @@ describe("toFlow lanes", () => {
       ],
     };
     const pos = new Map([
-      ["area:?", { x: 0, y: 0, width: 800, height: 600 }],
+      ["frame:unassigned", { x: 0, y: 0, width: 800, height: 600 }],
       ["device:c", { x: 100, y: 40, width: 96, height: 84 }],
       ["device:s1", { x: 300, y: 300, width: 96, height: 84 }],
       ["device:s2", { x: 500, y: 300, width: 96, height: 84 }],

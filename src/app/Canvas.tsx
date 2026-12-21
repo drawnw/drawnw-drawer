@@ -115,6 +115,7 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
   // While dragging, the dragged node follows the pointer; the drop sets its row and column (and maybe its area).
   const [drag, setDrag] = useState<{ id: string; position: XYPosition } | null>(null);
   const [marker, setMarker] = useState<Box | null>(null);
+  const [ghost, setGhost] = useState<Box | null>(null);
   const [into, setInto] = useState<Box | null>(null);
   // The nodes are rebuilt from the document on every change. React Flow forgets a node's measured
   // size and handles when it is given a new object without `measured`, and then cannot start a line
@@ -151,6 +152,7 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
   };
   const showDrop = (r: Drop | null) => {
     setMarker(r?.marker ?? null);
+    setGhost(r?.ghost ?? null);
     // The frame it goes into is outlined, whether it moves there or stays.
     setInto(r && r.frame !== null ? (scene?.coords[r.frame] ?? null) : null);
   };
@@ -172,8 +174,7 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
       void openChosen([...e.dataTransfer.files]);
       return;
     }
-    setMarker(null);
-    setInto(null);
+    showDrop(null);
     const part = readPart(e.dataTransfer);
     if (!part || !editing || !scene || view === null) return;
     // A part goes into the frame and at the place in its rows where it is dropped.
@@ -188,13 +189,11 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
     const part = draggedPart();
     if (!part || !editing || !scene) return;
     const p = previewPart(scene, useWorkspace.getState().facts, part, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
-    setMarker(p?.marker ?? null);
-    setInto(p && p.frame !== null ? (scene.coords[p.frame] ?? null) : null);
+    showDrop(p);
   };
   const onDragLeave = (e: React.DragEvent) => {
     if (e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) return;
-    setMarker(null);
-    setInto(null);
+    showDrop(null);
   };
 
   // A loose "?" / "×" just added (e.g. by a click, at the top level) is brought into view.
@@ -246,21 +245,31 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
         <Controls showInteractive={false} />
         {scene && <SegmentRegions facts={facts} scene={scene} segments={segments} />}
         <SegmentLegend editing={editing} />
-        {marker && (
-          <ViewportPortal>
-            <div
-              data-testid="drop-marker"
-              className="pointer-events-none absolute rounded bg-ring"
-              style={{ transform: `translate(${marker.x}px, ${marker.y}px)`, width: marker.width, height: marker.height }}
-            />
-          </ViewportPortal>
-        )}
         {into && (
           <ViewportPortal>
             <div
               data-testid="drop-frame"
               className="pointer-events-none absolute rounded-lg outline-2 outline-dashed outline-ring"
               style={{ transform: `translate(${into.x}px, ${into.y}px)`, width: into.width, height: into.height }}
+            />
+          </ViewportPortal>
+        )}
+        {ghost && (
+          <ViewportPortal>
+            {/* Where it will be drawn: shaded, in front, so it shows where it overlaps others. */}
+            <div
+              data-testid="drop-ghost"
+              className="pointer-events-none absolute rounded-md border-2 border-dashed border-ring bg-ring/15"
+              style={{ transform: `translate(${ghost.x}px, ${ghost.y}px)`, width: ghost.width, height: ghost.height }}
+            />
+          </ViewportPortal>
+        )}
+        {marker && (
+          <ViewportPortal>
+            <div
+              data-testid="drop-marker"
+              className="pointer-events-none absolute rounded bg-ring"
+              style={{ transform: `translate(${marker.x}px, ${marker.y}px)`, width: marker.width, height: marker.height }}
             />
           </ViewportPortal>
         )}

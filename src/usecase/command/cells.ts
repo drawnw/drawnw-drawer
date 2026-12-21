@@ -3,12 +3,17 @@
 import type { Key } from "@/shared/board";
 import type { Grid } from "@/shared/grid";
 import type { View } from "@/shared/view";
+import { UNASSIGNED } from "@/kinds/diagram/graph";
 
 export const isLooseKey = (key: Key) => key.startsWith("loose:");
 
-/** `view` with the cells of `grid` (cells of those keys replaced, others kept, in order). */
+/**
+ * `view` with the cells of `grid` (cells of those keys replaced, others kept, in order). The frame
+ * of devices without an area has none: it cannot be named in a file, so it is always placed by the
+ * rules (spec P-5), the same before and after saving.
+ */
 export function withCells(view: View, grid: Grid): View {
-  const keys = Object.keys(grid).filter((k) => !isLooseKey(k));
+  const keys = Object.keys(grid).filter((k) => !isLooseKey(k) && k !== UNASSIGNED);
   if (keys.length === 0) return view;
   return {
     ...view,

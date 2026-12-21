@@ -25,7 +25,7 @@ describe("kind diagram: the board", () => {
     expect(board(FACTS).frames).toEqual([
       { key: "area:hq", parent: null },
       { key: "area:hq-1f", parent: "area:hq" },
-      { key: "area:?", parent: null },
+      { key: "frame:unassigned", parent: null },
     ]);
   });
 
@@ -35,9 +35,9 @@ describe("kind diagram: the board", () => {
       // Areas as written, the unassigned frame last.
       ["area:hq-1f", "area", "area:hq"],
       ["area:hq", "area", null],
-      ["area:?", "area", null],
+      ["frame:unassigned", "area", null],
       ["device:rt", "device", "area:hq-1f"],
-      ["device:sv", "device", "area:?"],
+      ["device:sv", "device", "frame:unassigned"],
       ["cloud:inet", "cloud", null],
       // "?" / "×" / missing ends in the order of the links, next to the device at the other end.
       ["none:rt/e1", "none", "area:hq-1f"],
@@ -52,7 +52,7 @@ describe("kind diagram: the board", () => {
     const item = (key: string) => b.items.find((i) => i.key === key);
     expect(item("device:rt")).toMatchObject({ id: "rt", role: "router" });
     expect(item("area:hq")).toMatchObject({ id: "hq" });
-    expect(item("area:?")?.id).toBeUndefined();
+    expect(item("frame:unassigned")?.id).toBeUndefined();
     expect(item("unknown:rt/e0")).toMatchObject({ anchor: "device:rt" });
     expect(item("unknown:rt/e0")?.loose).toBeUndefined();
     expect(item("loose:none:2")).toMatchObject({ loose: true, frame: null });

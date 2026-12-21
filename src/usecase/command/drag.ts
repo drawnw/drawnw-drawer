@@ -6,7 +6,7 @@ import type { Box, Grid } from "@/shared/grid";
 import type { Scene } from "@/shared/scene";
 import { UNASSIGNED } from "@/kinds/diagram/graph";
 import { ITEM_REM } from "@/layout/frames";
-import { frameAt, frameFrom, frameNear, framesWithin, type Point, placeAt } from "@/placement";
+import { frameAt, frameNear, framesWithin, type Point, placeAt } from "@/placement";
 import type { DocOp } from "@/model/docop";
 import { applyOps } from "@/model/docop";
 import { addArea, addCloud, addDevice, type DeviceRole, setField } from "@/model/ops";
@@ -16,10 +16,7 @@ import { isLooseKey, withCells } from "./cells";
 
 export type Part = { kind: "area" } | { kind: "device"; role: DeviceRole } | { kind: "cloud" } | { kind: "unknown" } | { kind: "none" };
 
-/**
- * How far outside a frame a drop still goes into it, in rem: a part from the parts list or a loose
- * "?" / "×" (into the nearest frame), and a dragged element (into its own frame, right and bottom).
- */
+/** How far outside a frame a part from the parts list (or a loose "?" / "×") still goes into it, in rem. */
 export const NEAR_REM = 2.5;
 
 export interface Drop {
@@ -32,6 +29,8 @@ export interface Drop {
   /** For the drop indicator: the frame it goes into (outlined when it changes) and the bar. */
   frame: Key | null;
   marker: Box;
+  /** Where it will be drawn (its shadow while dragging). */
+  ghost: Box;
 }
 
 const idOf = (scene: Scene, frame: Key | null) => (frame === null ? undefined : scene.board.items.find((i) => i.key === frame)?.id);
@@ -58,7 +57,7 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
   if (item.kind === "area") {
     if (item.id === undefined || key === UNASSIGNED) return null;
     // Not into itself or a frame inside it (A-1), nor the unassigned frame.
-    frame = frameFrom(scene.board, scene.coords, item.frame, pointer, NEAR_REM * rem, new Set([...framesWithin(scene.board, key), UNASSIGNED]));
+    frame = frameAt(scene.board, scene.coords, pointer, new Set([...framesWithin(scene.board, key), UNASSIGNED]));
     if (frame !== item.frame) {
       const parent = idOf(scene, frame);
       if (frame !== null && parent === undefined) return null;
@@ -66,7 +65,8 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
       ops.push(...setField(facts, ["areas", index, "parent"], parent));
     }
   } else if (item.kind === "device") {
-    frame = frameFrom(scene.board, scene.coords, item.frame, centre, NEAR_REM * rem) ?? item.frame;
+    // Outside every frame: no area (the frame of devices without one).
+    frame = frameAt(scene.board, scene.coords, centre) ?? UNASSIGNED;
     if (frame !== item.frame) {
       const index = scene.graph.nodes.find((n) => n.key === key && n.kind === "device") as { index: number } | undefined;
       if (!index) return null;
@@ -91,7 +91,7 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
 
   const placed = placeAt(scene.board, scene.grid, scene.coords, frame, key, box, point);
   const cells = { ...cellsOf(scene, [frame, item.frame]), ...placed.moved, [key]: placed.cell };
-  return { ops, cells, ...(looseArea ? { looseArea } : {}), frame, marker: placed.marker };
+  return { ops, cells, ...(looseArea ? { looseArea } : {}), frame, marker: placed.marker, ghost: placed.ghost };
 }
 
 /** Applies a drop in view `view`: one step in the history (the loose cells stay on screen). */
@@ -173,6 +173,6 @@ export function dropPart(view: string, scene: Scene, part: Part, centre: Point, 
   const key = `${part.kind}:${added.id}`;
   // The new element is placed as if moved there; adding it and placing it are one step.
   const drop = planDrop(withNew(scene, key, kind, frame, box, false, added.id), applyOps(facts, added.ops), key, box, at, centre, rem);
-  applyDrop(view, drop ? { ...drop, ops: [] } : { ops: [], cells: {}, frame, marker: box }, added.ops);
+  applyDrop(view, drop ? { ...drop, ops: [] } : { ops: [], cells: {}, frame, marker: box, ghost: box }, added.ops);
   return key;
 }

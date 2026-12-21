@@ -77,11 +77,21 @@ test("dragging a device sideways changes its column, not the YAML", async ({ pag
 test("dragging a device below the others puts it on a new row", async ({ page }) => {
   await setup(page, 1);
   const r1 = await settledBox(page, "device:router-1");
-  // A new row is marked by a horizontal bar below router-1.
-  const marker = await dragNode(page, "device:router-2", { x: r1.x + r1.width / 2, y: r1.y + r1.height * 2.5 });
+  const area = await settledBox(page, "area:area-1");
+  // In the padding at the bottom of the area: a new row, marked by a horizontal bar below router-1.
+  const marker = await dragNode(page, "device:router-2", { x: r1.x + r1.width / 2, y: area.y + area.height - 8 });
   expect(marker.width).toBeGreaterThan(marker.height);
   expect(marker.y).toBeGreaterThan(r1.y + r1.height);
   await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan(r1.y + r1.height);
+});
+
+test("dragging a device out of every area takes it out of its area", async ({ page }) => {
+  await setup(page, 1);
+  const area = await settledBox(page, "area:area-1");
+  await dragNode(page, "device:router-2", { x: area.x + area.width + 200, y: area.y + area.height / 2 });
+  await expect(node(page, "frame:unassigned")).toBeVisible();
+  await expect.poll(() => yaml(page)).toContain("  - id: router-2\n    role: router\n");
+  expect(await yaml(page)).not.toMatch(/id: router-2\n(\s+\w+: .*\n)*?\s+area:/);
 });
 
 test("dragging a device into another area changes its area", async ({ page }) => {
@@ -94,7 +104,8 @@ test("dragging a device into another area changes its area", async ({ page }) =>
 test("renaming a dragged device keeps its place, and undo restores both", async ({ page }) => {
   await setup(page, 1);
   const r1 = await settledBox(page, "device:router-1");
-  await dragNode(page, "device:router-2", { x: r1.x + r1.width / 2, y: r1.y + r1.height * 2.5 });
+  const area = await settledBox(page, "area:area-1");
+  await dragNode(page, "device:router-2", { x: r1.x + r1.width / 2, y: area.y + area.height - 8 });
   await expect.poll(async () => (await settledBox(page, "device:router-2")).y).toBeGreaterThan(r1.y + r1.height);
   const placed = await settledBox(page, "device:router-2");
 
@@ -274,7 +285,7 @@ test("an area dragged below another goes on a new row there", async ({ page }) =
   await page.screenshot({ path: "test-results/areas-stacked.png" });
 });
 
-test("a device dragged just right of its frame goes in a new column there, the frame outlined", async ({ page }) => {
+test("a device dropped at the right edge inside its frame goes in a new column there, the frame outlined", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "valid/reference_example.yaml"));
   await expect(node(page, "device:hq-floor01")).toBeVisible();
@@ -285,13 +296,19 @@ test("a device dragged just right of its frame goes in a new column there, the f
 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  // Its centre a little right of the frame (within 2.5rem).
-  await page.mouse.move(frame.x + frame.width + 12, box.y + box.height / 2, { steps: 15 });
+  // Its centre in the padding at the right edge of the frame.
+  await page.mouse.move(frame.x + frame.width - 8, box.y + box.height / 2, { steps: 15 });
   await expect(page.getByTestId("drop-frame")).toBeVisible();
   const outline = (await page.getByTestId("drop-frame").boundingBox())!;
   expect(Math.abs(outline.x - frame.x)).toBeLessThan(4);
   expect(Math.abs(outline.width - frame.width)).toBeLessThan(4);
+  // The bar and the shadow inside the frame, at its right edge (it grows when dropped).
+  const bar = (await page.getByTestId("drop-marker").boundingBox())!;
+  const shadow = (await page.getByTestId("drop-ghost").boundingBox())!;
+  expect(bar.x + bar.width).toBeLessThanOrEqual(shadow.x);
+  expect(shadow.x + shadow.width).toBeLessThanOrEqual(frame.x + frame.width);
   await page.mouse.up();
+  await expect(page.getByTestId("drop-ghost")).toHaveCount(0);
 
   // Still in the 3F area, now right of everything there.
   await expect.poll(async () => {
