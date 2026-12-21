@@ -16,6 +16,6 @@ export default defineConfig({
   optimizeDeps: { exclude: ["@drawnw/core"] },
   worker: { format: "es" },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
 });

@@ -31,6 +31,17 @@ export function addView(title: string): string {
   return id;
 }
 
+/** Adds a copy of a view (what it shows and its cells) after it, and shows it. Returns its id. */
+export function duplicateView(id: string): string | null {
+  const { views } = useWorkspace.getState();
+  const index = views.findIndex((v) => v.id === id);
+  if (index < 0) return null;
+  const copy = { ...views[index]!, id: nextViewId(views), title: freeTitle(views, views[index]!.title) };
+  useWorkspace.getState().change([], (vs) => [...vs.slice(0, index + 1), copy, ...vs.slice(index + 1)]);
+  useSession.getState().setActiveView(copy.id);
+  return copy.id;
+}
+
 /** Removes a view; the one next to it is shown. */
 export function removeView(id: string): void {
   const { views } = useWorkspace.getState();
