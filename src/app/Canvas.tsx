@@ -151,8 +151,8 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
   };
   const showDrop = (r: Drop | null) => {
     setMarker(r?.marker ?? null);
-    // The frame a device or an area moves into is outlined.
-    setInto(r && (r.ops.length > 0 || r.looseArea) && r.frame !== null ? (scene?.coords[r.frame] ?? null) : null);
+    // The frame it goes into is outlined, whether it moves there or stays.
+    setInto(r && r.frame !== null ? (scene?.coords[r.frame] ?? null) : null);
   };
   const onNodesChange = (changes: NodeChangeset<FlowNode>) => {
     const sized = changes.getByType("dimensions").filter((c) => c.dimensions);

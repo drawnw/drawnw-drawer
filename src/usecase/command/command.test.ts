@@ -89,6 +89,66 @@ describe("drag", () => {
     expect(ws().facts).toEqual(reference);
   });
 
+  it("makes a new column or row just right of or below its own frame, and leaves it further away", async () => {
+    const scene = await sceneOf(elk, reference, shown());
+    const box = scene.coords["device:hq-floor01"]!;
+    const f3 = scene.coords["area:hq-3f"]!;
+    const rem = 16;
+    const drop = (x: number, y: number) => planDrop(scene, reference, "device:hq-floor01", box, { x: x - box.width / 2, y }, { x, y }, rem)!;
+    const in3f = Object.entries(scene.grid).filter(([k]) => scene.board.items.find((i) => i.key === k)?.frame === "area:hq-3f").map(([, c]) => c);
+    const columns = in3f.map((c) => c.column);
+
+    // Just right of the frame: a new column at its end, the area unchanged.
+    const right = drop(f3.x + f3.width + 1.5 * rem, box.y + box.height / 2);
+    expect(right.frame).toBe("area:hq-3f");
+    expect(right.ops).toEqual([]);
+    expect(right.cells["device:hq-floor01"]!.column).toBe(Math.max(...columns) + 1);
+    // Just below it: a new row at its end.
+    const below = drop(box.x + box.width / 2, f3.y + f3.height + 1.5 * rem);
+    expect(below.frame).toBe("area:hq-3f");
+    expect(below.ops).toEqual([]);
+    expect(below.cells["device:hq-floor01"]!.row).toBe(Math.max(...in3f.map((c) => c.row)) + 1);
+    // Outside every frame: it stays in its own frame (devices are never at the top).
+    expect(drop(f3.x + f3.width + 20 * rem, box.y + box.height / 2).frame).toBe("area:hq-3f");
+    // Just above it there is no margin: out to the head office.
+    expect(drop(box.x + box.width / 2, f3.y - 1.5 * rem).frame).toBe("area:hq");
+  });
+
+  it("leaves its own frame further than the margin, inside the frame holding it", async () => {
+    const scene = await sceneOf(elk, reference, shown());
+    const box = scene.coords["device:hq-core01"]!;
+    const f1 = scene.coords["area:hq-1f"]!;
+    const hq = scene.coords["area:hq"]!;
+    const drop = (x: number, y: number) => planDrop(scene, reference, "device:hq-core01", box, { x: x - box.width / 2, y }, { x, y }, 16)!;
+    // Between the 1F and 3F frames, more than 2.5rem below 1F: a new row of the head office.
+    const y = f1.y + f1.height + 2.6 * 16;
+    expect(y).toBeLessThan(scene.coords["area:hq-3f"]!.y);
+    const out = drop(f1.x + f1.width / 2, y);
+    expect(out.frame).toBe("area:hq");
+    expect(out.ops.length).toBeGreaterThan(0);
+    expect(hq.y + hq.height).toBeGreaterThan(y);
+  });
+
+  it("keeps an area frame in its frame just right of it, by the pointer", async () => {
+    const scene = await sceneOf(elk, reference, shown());
+    const box = scene.coords["area:hq-3f"]!;
+    const hq = scene.coords["area:hq"]!;
+    const pointer = { x: hq.x + hq.width + 24, y: box.y + box.height / 2 };
+    const drop = planDrop(scene, reference, "area:hq-3f", box, { x: pointer.x - 8, y: pointer.y }, pointer, 16)!;
+    expect(drop.frame).toBe("area:hq");
+    expect(drop.ops).toEqual([]);
+  });
+
+  it("goes into another frame only from inside it", async () => {
+    const scene = await sceneOf(elk, reference, shown());
+    const box = scene.coords["device:hq-floor01"]!;
+    const br = scene.coords["area:br01"]!;
+    const at = (x: number, y: number) => planDrop(scene, reference, "device:hq-floor01", box, { x: x - box.width / 2, y }, { x, y }, 16)!.frame;
+    expect(at(br.x + br.width / 2, br.y + br.height / 2)).toBe("area:br01");
+    // Just outside the branch, not its own frame: not into the branch.
+    expect(at(br.x + br.width + 16, br.y + br.height / 2)).not.toBe("area:br01");
+  });
+
   it("drops a new device and a loose ×", async () => {
     const scene = await sceneOf(elk, reference, shown());
     const br = scene.coords["area:br01"]!;

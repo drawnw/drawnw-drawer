@@ -6,7 +6,7 @@ import type { Box, Grid } from "@/shared/grid";
 import type { Scene } from "@/shared/scene";
 import { UNASSIGNED } from "@/kinds/diagram/graph";
 import { ITEM_REM } from "@/layout/frames";
-import { frameAt, frameNear, framesWithin, type Point, placeAt } from "@/placement";
+import { frameAt, frameFrom, frameNear, framesWithin, type Point, placeAt } from "@/placement";
 import type { DocOp } from "@/model/docop";
 import { applyOps } from "@/model/docop";
 import { addArea, addCloud, addDevice, type DeviceRole, setField } from "@/model/ops";
@@ -16,7 +16,10 @@ import { isLooseKey, withCells } from "./cells";
 
 export type Part = { kind: "area" } | { kind: "device"; role: DeviceRole } | { kind: "cloud" } | { kind: "unknown" } | { kind: "none" };
 
-/** How far outside a frame a part dropped from the parts list still goes into it, in rem. */
+/**
+ * How far outside a frame a drop still goes into it, in rem: a part from the parts list or a loose
+ * "?" / "×" (into the nearest frame), and a dragged element (into its own frame, right and bottom).
+ */
 export const NEAR_REM = 2.5;
 
 export interface Drop {
@@ -55,7 +58,7 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
   if (item.kind === "area") {
     if (item.id === undefined || key === UNASSIGNED) return null;
     // Not into itself or a frame inside it (A-1), nor the unassigned frame.
-    frame = frameAt(scene.board, scene.coords, pointer, new Set([...framesWithin(scene.board, key), UNASSIGNED]));
+    frame = frameFrom(scene.board, scene.coords, item.frame, pointer, NEAR_REM * rem, new Set([...framesWithin(scene.board, key), UNASSIGNED]));
     if (frame !== item.frame) {
       const parent = idOf(scene, frame);
       if (frame !== null && parent === undefined) return null;
@@ -63,7 +66,7 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
       ops.push(...setField(facts, ["areas", index, "parent"], parent));
     }
   } else if (item.kind === "device") {
-    frame = frameAt(scene.board, scene.coords, centre) ?? item.frame;
+    frame = frameFrom(scene.board, scene.coords, item.frame, centre, NEAR_REM * rem) ?? item.frame;
     if (frame !== item.frame) {
       const index = scene.graph.nodes.find((n) => n.key === key && n.kind === "device") as { index: number } | undefined;
       if (!index) return null;

@@ -1,4 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
+import { join } from "node:path";
+
+const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../drawnw-core"), "crates/drawnw-check/tests/fixtures");
 
 const node = (page: Page, key: string) => page.locator(`.react-flow__node[data-id="${key}"]`);
 const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __drawnw: { yaml(): string } }).__drawnw.yaml());
@@ -269,4 +272,33 @@ test("an area dragged below another goes on a new row there", async ({ page }) =
   // Still at the top (no parent), and the YAML is otherwise unchanged.
   expect(await yaml(page)).not.toContain("parent:");
   await page.screenshot({ path: "test-results/areas-stacked.png" });
+});
+
+test("a device dragged just right of its frame goes in a new column there, the frame outlined", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "valid/reference_example.yaml"));
+  await expect(node(page, "device:hq-floor01")).toBeVisible();
+  await page.locator(".react-flow__controls-fitview").click();
+  const box = await settledBox(page, "device:hq-floor01");
+  const frame = await settledBox(page, "area:hq-3f");
+  const before = await yaml(page);
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // Its centre a little right of the frame (within 2.5rem).
+  await page.mouse.move(frame.x + frame.width + 12, box.y + box.height / 2, { steps: 15 });
+  await expect(page.getByTestId("drop-frame")).toBeVisible();
+  const outline = (await page.getByTestId("drop-frame").boundingBox())!;
+  expect(Math.abs(outline.x - frame.x)).toBeLessThan(4);
+  expect(Math.abs(outline.width - frame.width)).toBeLessThan(4);
+  await page.mouse.up();
+
+  // Still in the 3F area, now right of everything there.
+  await expect.poll(async () => {
+    const f = await settledBox(page, "area:hq-3f");
+    const b = await settledBox(page, "device:hq-floor01");
+    const others = await Promise.all(["unknown:hq-floor01/port24", "none:hq-floor01/port23"].map((k) => settledBox(page, k)));
+    return b.x + b.width <= f.x + f.width && others.every((o) => b.x > o.x);
+  }).toBe(true);
+  expect(await yaml(page)).toBe(before);
 });

@@ -42,6 +42,23 @@ export function frameNear(board: Board, coords: Coords, point: Point, near: numb
   return found;
 }
 
+/**
+ * The frame a dragged element goes into, when it is in `own`: the innermost frame at
+ * `point`; but just outside `own` on its right or bottom (within `near`), still `own`, so that a
+ * new column or row can be made at its end (frames fit what they hold, so there is no room for it
+ * inside). That holds where the point is in a frame holding `own`, or in none; inside any other
+ * frame, it goes into that frame. `except`: frames that cannot be it.
+ */
+export function frameFrom(board: Board, coords: Coords, own: Key | null, point: Point, near: number, except: ReadonlySet<Key> = new Set()): Key | null {
+  const at = frameAt(board, coords, point, except);
+  const b = own !== null ? coords[own] : undefined;
+  if (own === null || !b || at === own || except.has(own)) return at;
+  const holding = new Set<Key | null>([null]);
+  for (let f: Key | null = board.frames.find((x) => x.key === own)?.parent ?? null; f !== null; f = board.frames.find((x) => x.key === f)?.parent ?? null) holding.add(f);
+  const beside = point.x >= b.x && point.x <= b.x + b.width + near && point.y >= b.y && point.y <= b.y + b.height + near;
+  return beside && holding.has(at) ? own : at;
+}
+
 /** The frame itself and every frame inside it. */
 export function framesWithin(board: Board, frame: Key): Set<Key> {
   const out = new Set([frame]);
@@ -67,7 +84,8 @@ const GAP = 12;
  * `point.y`:
  * - on a row whose height holds the point, else on a new row between the rows (the rows below move down)
  * - in the column at its left edge: a free column is taken; a column taken is taken from its
- *   element, which moves right with the rest of the row
+ *   element, which moves right with the rest of the row. With its centre right of everything in
+ *   the frame, in a new column after the last
  * Columns are told by the left edges of what is drawn, as items of one column share their left edge.
  */
 export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | null, key: Key, size: { width: number; height: number }, point: Point): Placement {
@@ -105,7 +123,10 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
       ? (last.box.x - first.box.x) / (last.cell.column - first.cell.column)
       : Math.max(size.width, ...members.map((m) => m.box.width)) + 4 * 16;
   const left = (c: number) => (first ? first.box.x + (c - first.cell.column) * step : point.x);
-  const column = first ? Math.max(0, Math.round((point.x - left(0)) / step)) : 0;
+  // Its centre right of everything in the frame: a new column at the end.
+  const end = members.length > 0 && point.x + size.width / 2 > Math.max(...members.map((m) => m.box.x + m.box.width));
+  const near = first ? Math.max(0, Math.round((point.x - left(0)) / step)) : 0;
+  const column = end ? Math.max(near, last!.cell.column + 1) : near;
 
   const onRow = members.filter((m) => (moved[m.key] ?? m.cell).row === row);
   if (onRow.some((m) => m.cell.column === column)) {
