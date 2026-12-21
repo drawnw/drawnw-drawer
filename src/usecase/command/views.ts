@@ -1,0 +1,78 @@
+// Views: adding, removing, renaming, choosing what they show; and undo / redo, which
+// show a view the step changed.
+import type { Show, View } from "@/shared/view";
+import { newView } from "@/view/read";
+import { useSession } from "@/store/session";
+import { redoStep, undoStep, useWorkspace } from "@/store/workspace";
+
+let viewCount = 0;
+/** A new view id, distinct from those open (ids are not saved). */
+function nextId(views: readonly View[]): string {
+  let id: string;
+  do id = `view-${++viewCount}`;
+  while (views.some((v) => v.id === id));
+  return id;
+}
+
+/** A title not used by another view: `title`, else `title 2`, `title 3`, … */
+export function freeTitle(views: readonly View[], title: string): string {
+  const used = new Set(views.map((v) => v.title));
+  if (!used.has(title)) return title;
+  for (let n = 2; ; n++) if (!used.has(`${title} ${n}`)) return `${title} ${n}`;
+}
+
+/** Adds a view of the facts open (everything shown, nothing placed) and shows it. Returns its id. */
+export function addView(title: string): string {
+  const { views, source } = useWorkspace.getState();
+  const id = nextId(views);
+  const view = newView(id, source?.name ?? "", freeTitle(views, title));
+  useWorkspace.getState().change([], (vs) => [...vs, view]);
+  useSession.getState().setActiveView(id);
+  return id;
+}
+
+/** Removes a view; the one next to it is shown. */
+export function removeView(id: string): void {
+  const { views } = useWorkspace.getState();
+  const index = views.findIndex((v) => v.id === id);
+  if (index < 0) return;
+  useWorkspace.getState().change([], (vs) => vs.filter((v) => v.id !== id));
+  const session = useSession.getState();
+  const shown = session.activeView;
+  session.forgetView(id);
+  if (shown === id) {
+    const rest = views.filter((v) => v.id !== id);
+    session.setActiveView(rest[Math.min(index, rest.length - 1)]?.id ?? null);
+  }
+}
+
+/** Changes a view: its title (kept distinct) or what it shows. */
+export function editView(id: string, change: { title?: string; show?: Show }): void {
+  useWorkspace.getState().change([], (vs) =>
+    vs.map((v) => {
+      if (v.id !== id) return v;
+      const title = change.title !== undefined ? freeTitle(vs.filter((o) => o.id !== id), change.title) : v.title;
+      return { ...v, title, ...(change.show ? { show: change.show } : {}) };
+    }),
+  );
+}
+
+/**
+ * After undo / redo: shows a view the step changed, unless the view shown is one of them (or the
+ * step changed the facts only).
+ */
+function follow(changed: string[]): void {
+  const session = useSession.getState();
+  const views = useWorkspace.getState().views;
+  if (session.activeView !== null && views.some((v) => v.id === session.activeView) && (changed.length === 0 || changed.includes(session.activeView))) return;
+  const next = changed.find((id) => views.some((v) => v.id === id)) ?? views[0]?.id ?? null;
+  session.setActiveView(next);
+}
+
+export function undo(): void {
+  follow(undoStep());
+}
+
+export function redo(): void {
+  follow(redoStep());
+}

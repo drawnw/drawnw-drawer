@@ -2,3 +2,4 @@
 export { fromCoords } from "./coords";
 export { type Resolved, resolve } from "./resolve";
 export { type Visible, visible } from "./visible";
+export { BAR, frameAt, frameNear, framesWithin, type Placement, type Point, placeAt } from "./drop";
