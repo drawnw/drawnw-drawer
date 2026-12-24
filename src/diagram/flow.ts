@@ -1,6 +1,6 @@
 // A scene (what a view draws, and where) → React Flow nodes and edges.
 import type { Edge, Node } from "@xyflow/react";
-import type { Side } from "@/shared/drawing";
+import { type Side, TAP } from "@/shared/drawing";
 import type { Box } from "@/shared/grid";
 import type { Scene } from "@/shared/scene";
 import { emptyMarks, type Marks, type Severity } from "./marks";
@@ -14,12 +14,20 @@ export interface AreaData extends Record<string, unknown> {
 export interface DeviceData extends Record<string, unknown> {
   label: string;
   role?: string;
+  /** Kind bus: the name of its area, under its own. */
+  area?: string;
   /** `name` is the interface id (the handle), `label` what is shown. */
   ports: { name: string; label: string; side: Side; severity?: Severity }[];
 }
 export interface CloudData extends Record<string, unknown> {
   label: string;
   cloudKind?: string;
+}
+/** Kind bus: a segment drawn as a bus. */
+export interface SegmentData extends Record<string, unknown> {
+  label: string;
+  /** Its VLAN and networks, those written. */
+  detail: string[];
 }
 export interface EndData extends Record<string, unknown> {
   /** For missing ends: the id that refers to nothing. */
@@ -31,10 +39,11 @@ export interface EndData extends Record<string, unknown> {
 export type AreaNode = Node<AreaData, "area">;
 export type DeviceNode = Node<DeviceData, "device">;
 export type CloudNode = Node<CloudData, "cloud">;
+export type SegmentNode = Node<SegmentData, "segment">;
 export type UnknownNode = Node<EndData, "unknown">;
 export type NoneNode = Node<EndData, "none">;
 export type MissingNode = Node<EndData, "missing">;
-export type FlowNode = AreaNode | DeviceNode | CloudNode | UnknownNode | NoneNode | MissingNode;
+export type FlowNode = AreaNode | DeviceNode | CloudNode | SegmentNode | UnknownNode | NoneNode | MissingNode;
 
 export interface LinkData extends Record<string, unknown> {
   linkType?: string;
@@ -50,6 +59,9 @@ export interface LinkData extends Record<string, unknown> {
   lanePx?: number;
   /** While a node or a line is picked out (focus): whether this line is one of its lines. */
   focus?: "on" | "off";
+  /** A line to a bus (kind bus): the interface's host addresses, and where the bus's line is (absolute y). */
+  addresses?: string[];
+  busY?: number;
 }
 export type FlowEdge = Edge<LinkData>;
 
@@ -98,12 +110,18 @@ export function toFlow(scene: Scene, selected: string | null = null, marks: Mark
   const portSides = new Map<string, Side>();
   /** Where the other ends of a port's links are (several if an interface is used twice). */
   const portTowards = new Map<string, { x: number; y: number }[]>();
+  /** Where a line goes from a port: to a bus, straight up or down to it; else to the other end's centre. */
+  const towards = (e: (typeof edgesDrawn)[number], node: string, other: string) => {
+    const c = centre(other);
+    if (e.type !== TAP || node !== e.source) return c;
+    return { ...c, x: centre(node).x };
+  };
   for (const e of edgesDrawn) {
     for (const [node, port, other] of [[e.source, e.sourcePort, e.target], [e.target, e.targetPort, e.source]] as const) {
       if (port === undefined) continue;
       // The sides the devices were measured with (usecase/scene).
       portSides.set(`${node}#${port}`, scene.sides[`${node}#${port}`] ?? sideTowards(node, other));
-      portTowards.set(`${node}#${port}`, [...(portTowards.get(`${node}#${port}`) ?? []), centre(other)]);
+      portTowards.set(`${node}#${port}`, [...(portTowards.get(`${node}#${port}`) ?? []), towards(e, node, other)]);
     }
   }
   /**
@@ -165,7 +183,7 @@ export function toFlow(scene: Scene, selected: string | null = null, marks: Mark
         nodes.push({
           ...common,
           type: "device",
-          data: { label: n.label, role: n.role, ports: sortedPorts(n.key, n.ports).map(({ name, side }) => ({
+          data: { label: n.label, role: n.role, ...(n.area !== undefined ? { area: n.area } : {}), ports: sortedPorts(n.key, n.ports).map(({ name, side }) => ({
             name,
             label: n.portLabels[name] ?? name,
             side,
@@ -176,6 +194,9 @@ export function toFlow(scene: Scene, selected: string | null = null, marks: Mark
         break;
       case "cloud":
         nodes.push({ ...common, type: "cloud", data: { label: n.label, cloudKind: n.cloudKind } });
+        break;
+      case "segment":
+        nodes.push({ ...common, type: "segment", data: { label: n.label, detail: n.detail } });
         break;
       case "unknown":
         nodes.push({ ...common, type: "unknown", data: { loose: n.link < 0 } });
@@ -204,15 +225,31 @@ export function toFlow(scene: Scene, selected: string | null = null, marks: Mark
     const y = side === "top" ? b.y : side === "bottom" ? b.y + b.height : b.y + b.height / 2;
     return { side, x, y };
   };
+  // Lines to a bus go straight up or down to it: they take no lane.
   const lanes = laneOf(
     edgesDrawn.flatMap((e) => {
+      if (e.type === TAP) return [];
       const s = endAt(e.source, e.sourcePort, e.target);
       const t = endAt(e.target, e.targetPort, e.source);
       return s && t ? [{ key: e.key, s, t }] : [];
     }),
   );
 
-  const edges: FlowEdge[] = edgesDrawn.map((e) => ({
+  const edges: FlowEdge[] = edgesDrawn.map((e) => {
+    if (e.type === TAP) {
+      const bus = box(e.target)!;
+      return {
+        id: e.key,
+        source: e.source,
+        target: e.target,
+        sourceHandle: e.sourcePort !== undefined ? portHandle(e.sourcePort) : sideHandle(sideTowards(e.source, e.target)),
+        targetHandle: sideHandle(sideTowards(e.target, e.source)),
+        type: "tap",
+        data: { severity: marks.elements.get(e.key), ...(e.addresses ? { addresses: e.addresses } : {}), busY: bus.y + bus.height / 2 },
+        selected: e.key === selected,
+      };
+    }
+    return {
     id: e.key,
     source: e.source,
     target: e.target,
@@ -221,7 +258,8 @@ export function toFlow(scene: Scene, selected: string | null = null, marks: Mark
     type: "link",
     data: { linkType: e.type, severity: marks.elements.get(e.key), label: e.label, lane: lanes.get(e.key), lanePx: scene.lanePx },
     selected: e.key === selected,
-  }));
+  };
+  });
   return { nodes, edges };
 }
 

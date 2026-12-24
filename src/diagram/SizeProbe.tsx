@@ -1,4 +1,4 @@
-// Measures each device with its port names before the layout: the browser lays out
+// Measures each device with its port names (and each bus by its head) before the layout: the browser lays out
 // the text, so the size fits whatever the names, the font and the text size the browser is set to.
 import { useLayoutEffect, useRef } from "react";
 import type { Graph, Side } from "@/shared/drawing";
@@ -9,7 +9,7 @@ export interface Metrics {
   rem: number;
   sizes: Sizes;
 }
-import { BODY_CLASS, DeviceBody, PortNames } from "./nodes";
+import { BODY_CLASS, BUS_CLASS, BusHead, DeviceBody, PortNames } from "./nodes";
 
 const SIDES = ["top", "bottom", "left", "right"] as const;
 
@@ -59,13 +59,23 @@ export function SizeProbe({
   return (
     <div ref={root} aria-hidden className="pointer-events-none invisible fixed top-0 left-0 overflow-hidden">
       {graph.nodes.map((n) => {
+        // A bus is measured by its head: its line is stretched after it.
+        if (n.kind === "segment") {
+          return (
+            <div key={n.key} data-probe={n.key} className="absolute">
+              <div data-part="body" className={`w-max ${BUS_CLASS}`}>
+                <BusHead label={n.label} detail={n.detail} />
+              </div>
+            </div>
+          );
+        }
         if (n.kind !== "device") return null;
         const on = (side: (typeof SIDES)[number]) =>
           n.ports.filter((p) => (sides.get(`${n.key}#${p}`) ?? "bottom") === side).map((p) => ({ name: p, label: n.portLabels[p] ?? p }));
         return (
           <div key={n.key} data-probe={n.key} className="absolute">
             <div data-part="body" className={`w-max ${BODY_CLASS}`}>
-              <DeviceBody role={n.role} label={n.label} />
+              <DeviceBody role={n.role} label={n.label} area={n.area} />
             </div>
             {SIDES.map((side) => (
               <div key={side} data-part={side} className={side === "top" || side === "bottom" ? "flex w-max" : "flex w-max flex-col"}>

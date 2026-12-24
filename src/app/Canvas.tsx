@@ -51,8 +51,8 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
-/** Nodes that can be dragged: devices, clouds and area frames. */
-const DRAGGABLE = new Set(["device", "cloud", "area"]);
+/** Nodes that can be dragged: devices, clouds, area frames and buses. */
+const DRAGGABLE = new Set(["device", "cloud", "area", "segment"]);
 
 /** Whether a node can be dragged: also a loose "?" / "×", lined up like a device. */
 function draggable(n: FlowNode): boolean {
@@ -70,7 +70,11 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
   const { screenToFlowPosition, fitView, getInternalNode, getViewport, setCenter } = useReactFlow();
   const facts = useWorkspace((s) => s.facts);
   const view = useSession((s) => s.activeView);
-  const segments = useWorkspace((s) => s.views.find((v) => v.id === view)?.show.segments ?? NO_SEGMENTS);
+  // Segment regions are kind diagram's: in a bus view, show.segments names the buses.
+  const segments = useWorkspace((s) => {
+    const v = s.views.find((x) => x.id === view);
+    return v?.kind === "diagram" ? (v.show.segments ?? NO_SEGMENTS) : NO_SEGMENTS;
+  });
   const editing = useUiStore((s) => s.mode === "edit");
   const select = useUiStore((s) => s.select);
   const fitRequest = useUiStore((s) => s.fitRequest);
