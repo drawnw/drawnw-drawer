@@ -1,7 +1,7 @@
 // Rows and columns -> coordinates. Each frame is laid out on its own, the innermost
 // first, so its size is known when the frame it is in is laid out: rows go to ELK as partitions,
-// columns as positions it keeps (column × a width for the frame), so items of a column share their
-// left edge. Links are not given to ELK: rows and positions say all that it needs.
+// columns as positions it keeps (each column as wide as the widest in it), so items of a column
+// share their centre. Links are not given to ELK: rows and positions say all that it needs.
 import type { ElkNode } from "elkjs/lib/elk-api";
 import type { Board, Key } from "@/shared/board";
 import type { Coords, Grid, Size, Sizes } from "@/shared/grid";
@@ -38,7 +38,19 @@ export async function toCoords(elk: Elk, input: ToCoords): Promise<Coords> {
     const pad = top ? { top: 0, left: 0, bottom: 0, right: 0 } : FRAME_PADDING_REM;
     // Rows without items are closed up.
     const rows = [...new Set(members.map((m) => grid[m.key]!.row))].sort((a, b) => a - b);
-    const step = Math.max(0, ...members.map((m) => itemSize(m.key, m.kind).width)) + ITEM_SPACING_REM * rem;
+    // Each column is as wide as the widest in it (a column without items, as a device), and its
+    // items are centred on it: a wide item widens its own column only.
+    const widthOf = new Map<number, number>();
+    for (const m of members) {
+      const c = grid[m.key]!.column;
+      widthOf.set(c, Math.max(widthOf.get(c) ?? 0, itemSize(m.key, m.kind).width));
+    }
+    const lastColumn = Math.max(-1, ...widthOf.keys());
+    const columnLeft: number[] = [];
+    for (let c = 0, x = 0; c <= lastColumn; c++) {
+      columnLeft.push(x);
+      x += (widthOf.get(c) ?? ITEM_REM.device.width * rem) + ITEM_SPACING_REM * rem;
+    }
     const graph: ElkNode = {
       id: "frame",
       layoutOptions: {
@@ -55,10 +67,11 @@ export async function toCoords(elk: Elk, input: ToCoords): Promise<Coords> {
       children: members.map((m) => {
         const cell = grid[m.key]!;
         const row = rows.indexOf(cell.row);
+        const size = itemSize(m.key, m.kind);
         return {
           id: m.key,
-          ...itemSize(m.key, m.kind),
-          x: cell.column * step,
+          ...size,
+          x: columnLeft[cell.column]! + (widthOf.get(cell.column)! - size.width) / 2,
           y: row * 100_000,
           layoutOptions: { "elk.partitioning.partition": String(row) },
         };
