@@ -85,3 +85,47 @@ describe("sceneOf", () => {
     expect(b.coords).toEqual(a.coords);
   });
 });
+
+describe("a bus view (spec §4 bus)", () => {
+  const bus = (over: Partial<View> = {}) => view({ kind: "bus", show: { segments: ["hq-staff", "hq-guest"] }, ...over });
+
+  it("draws the buses and the devices joined to them, arranged automatically: router, bus, switches, bus", async () => {
+    const plan = await planOf(elk, reference, bus());
+    expect([...plan.items].sort()).toEqual(["device:hq-core01", "device:hq-floor01", "device:hq-rt01", "segment:hq-guest", "segment:hq-staff"]);
+    expect(plan.auto).toEqual([null]);
+    const row = (k: string) => plan.grid[k]!.row;
+    expect(row("device:hq-rt01")).toBeLessThan(row("segment:hq-staff"));
+    expect(row("segment:hq-staff")).toBeLessThan(row("device:hq-core01"));
+    expect(row("device:hq-core01")).toBeLessThan(row("segment:hq-guest"));
+  });
+
+  it("puts a port on the side facing its bus", async () => {
+    const plan = await planOf(
+      elk,
+      reference,
+      bus({
+        cells: [
+          { key: "device:hq-rt01", cell: { row: 0, column: 0 } },
+          { key: "segment:hq-staff", cell: { row: 1, column: 0 } },
+          { key: "device:hq-core01", cell: { row: 2, column: 0 } },
+          { key: "device:hq-floor01", cell: { row: 2, column: 1 } },
+          { key: "segment:hq-guest", cell: { row: 3, column: 0 } },
+        ],
+      }),
+    );
+    expect(plan.sides["device:hq-rt01#lan1"]).toBe("bottom");
+    expect(plan.sides["device:hq-core01#vlan10"]).toBe("top");
+    // A trunk port in a bus above and one below has one side: that of its last line.
+    expect(plan.sides["device:hq-core01#port47"]).toBe("bottom");
+  });
+
+  it("is placed with each bus covering its devices", async () => {
+    const scene = await sceneOf(elk, reference, bus());
+    const s = scene.coords["segment:hq-staff"]!;
+    for (const d of ["device:hq-rt01", "device:hq-core01", "device:hq-floor01"]) {
+      const b = scene.coords[d]!;
+      expect(s.x).toBeLessThanOrEqual(b.x);
+      expect(s.x + s.width).toBeGreaterThanOrEqual(b.x + b.width);
+    }
+  });
+});
