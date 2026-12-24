@@ -3,6 +3,7 @@
 import { Document, isMap, isScalar, isSeq, type Pair, YAMLMap } from "yaml";
 import type { Filter, Show, View } from "@/shared/view";
 import { refOfKey } from "./cells";
+import { LAYOUT_VERSION } from "./read";
 
 function filterValue(f: Filter): Record<string, string[]> {
   const out: Record<string, string[]> = {};
@@ -20,7 +21,7 @@ function showValue(show: Show): Record<string, unknown> | undefined {
 }
 
 /**
- * The file's text. Cells are written in the view's order; those that cannot be named in a file
+ * The file's text, at the version the drawer writes. Cells are written in the view's order; those that cannot be named in a file
  * (spec cell: no id, or a "?" / "×" no link has any more) are left out. `facts` is the drawnw
  * file's value, to name a "?" / "×" by the other end of its link.
  */
@@ -31,7 +32,8 @@ export function writeView(view: View, facts: unknown): string {
   });
   const show = showValue(view.show);
   const value = {
-    drawnwLayout: view.drawnwLayout,
+    // The version the drawer writes, whatever the file read had: it writes what that version can say.
+    drawnwLayout: LAYOUT_VERSION,
     source: view.source,
     kind: view.kind,
     title: view.title,

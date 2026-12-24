@@ -31,7 +31,7 @@ describe("open", () => {
   });
 
   it("tells views by their content and joins them by source, by path in a ZIP", async () => {
-    const view = (title: string, source: string) => `drawnwLayout: "0.1.0"\nsource: ${source}\nkind: diagram\ntitle: ${title}\n`;
+    const view = (title: string, source: string) => `drawnwLayout: "0.2.0"\nsource: ${source}\nkind: diagram\ntitle: ${title}\n`;
     const problems = await openEntries(
       [
         { path: "views/a.yaml", text: view("A", "../net/n.yaml") },
@@ -50,7 +50,7 @@ describe("open", () => {
 
   it("adds views of the drawnw file open", async () => {
     await openEntries([{ path: "n.yaml", text }], core);
-    await openEntries([{ path: "n.v.drawnw-layout.yaml", text: 'drawnwLayout: "0.1.0"\nsource: n.yaml\nkind: diagram\ntitle: V\n' }], core);
+    await openEntries([{ path: "n.v.drawnw-layout.yaml", text: 'drawnwLayout: "0.2.0"\nsource: n.yaml\nkind: diagram\ntitle: V\n' }], core);
     expect(ws().views.map((v) => v.title)).toEqual(["サンプル社ネットワーク", "V"]);
   });
 

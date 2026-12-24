@@ -10,10 +10,11 @@ export type CellRef =
   | { area: string }
   | { device: string }
   | { cloud: string }
+  | { segment: string }
   | { unknown: { device: string; interface: string } }
   | { none: { device: string; interface: string } };
 
-const NAMED = ["area", "device", "cloud"] as const;
+const NAMED = ["area", "device", "cloud", "segment"] as const;
 const ENDS = ["unknown", "none"] as const;
 
 /** The key a cell names, or undefined if it names nothing readable. */
