@@ -68,6 +68,7 @@ function endOf(node: GraphNode): End | null {
     case "none":
       return { none: true };
     case "missing":
+    case "segment":
       return null;
   }
 }

@@ -31,7 +31,7 @@ export function containerOf(graph: Graph, key: string): string | undefined {
   const area = graph.areas.find((a) => a.key === key);
   if (area) return area.parent;
   const n = graph.nodes.find((x) => x.key === key);
-  const parent = n && n.kind !== "cloud" ? n.parent : undefined;
+  const parent = n && n.kind !== "cloud" && n.kind !== "segment" ? n.parent : undefined;
   return parent !== undefined && graph.areas.some((a) => a.key === parent) ? parent : undefined;
 }
 
