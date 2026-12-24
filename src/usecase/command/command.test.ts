@@ -232,6 +232,38 @@ describe("edit", () => {
   });
 });
 
+describe("dragging in a bus view", () => {
+  const busView = () => view("a", { kind: "bus", show: { segments: ["hq-staff", "hq-guest"] } });
+  beforeEach(() => ws().reset(reference, source, [busView()]));
+
+  it("moves a device to another column without changing its area", async () => {
+    const scene = await sceneOf(elk, reference, shown());
+    const box = scene.coords["device:hq-floor01"]!;
+    const core = scene.coords["device:hq-core01"]!;
+    const y = core.y + core.height / 2;
+    // Onto the core switch's column: it takes it, the core switch moves right.
+    const x = core.x + core.width / 2;
+    const drop = planDrop(scene, reference, "device:hq-floor01", box, { x: x - box.width / 2, y }, { x, y }, 16)!;
+    expect(drop.ops).toEqual([]);
+    expect(drop.cells["device:hq-floor01"]).toEqual(scene.grid["device:hq-core01"]);
+    applyDrop("a", drop);
+    expect(ws().facts).toEqual(reference);
+    const after = await sceneOf(elk, ws().facts, shown());
+    expect(after.coords["device:hq-floor01"]!.x).toBeLessThan(after.coords["device:hq-core01"]!.x);
+  });
+
+  it("moves a bus to the row and the column under the pointer, its width aside", async () => {
+    const scene = await sceneOf(elk, reference, shown());
+    const bus = scene.coords["segment:hq-guest"]!;
+    const rt = scene.coords["device:hq-rt01"]!;
+    // Grabbed anywhere along it and dropped above the router: a new row at the top, in the router's column.
+    const pointer = { x: rt.x + rt.width / 2, y: rt.y - 30 };
+    const drop = planDrop(scene, reference, "segment:hq-guest", bus, { x: pointer.x - 300, y: pointer.y }, pointer, 16)!;
+    expect(drop.cells["segment:hq-guest"]).toEqual({ row: 0, column: scene.grid["device:hq-rt01"]!.column });
+    expect(drop.cells["device:hq-rt01"]!.row).toBe(scene.grid["device:hq-rt01"]!.row + 1);
+  });
+});
+
 describe("show follows the facts", () => {
   const indexOf = (collection: string, id: string) => ((reference as Record<string, { id: string }[]>)[collection] ?? []).findIndex((x) => x.id === id);
   const show = (id: string) => ws().views.find((v) => v.id === id)!.show;
