@@ -3,9 +3,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DocOp } from "@/model/docop";
 import { arr, isObject, items, str } from "@/model/draft";
-import { addCircuit, addSegment, removeItem, setField } from "@/model/ops";
+import { addCircuit, addSegment, setField } from "@/model/ops";
 import { useWorkspace } from "@/store/workspace";
-import { changeFacts, renameElement } from "@/usecase/command/edit";
+import { changeFacts, deleteItem, renameElement } from "@/usecase/command/edit";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
 import type { Severity } from "@/diagram/marks";
@@ -54,7 +54,7 @@ export function Circuits({ marks }: { marks: Map<number, Severity> }) {
         const o = isObject(c) ? c : {};
         const p = (f: string) => ["circuits", i, f];
         return (
-          <Item key={i} title={str(o.id) ?? `(circuits[${i}])`} severity={marks.get(i)} onDelete={() => apply(removeItem(doc(), "circuits", i))} testId={`circuit-${i}`}>
+          <Item key={i} title={str(o.id) ?? `(circuits[${i}])`} severity={marks.get(i)} onDelete={() => deleteItem("circuits", i)} testId={`circuit-${i}`}>
             <TextField label="ID" value={o.id} onCommit={(v) => v !== "" && renameElement("circuits", i, v)} />
             <TextField label="事業者 (provider)" value={o.provider} onCommit={set(p("provider"))} />
             <TextField label="サービス (service)" value={o.service} onCommit={set(p("service"))} />
@@ -92,7 +92,7 @@ export function Segments({ marks }: { marks: Map<number, Severity> }) {
           apply(isObject(g) ? [{ op: "set", pointer: `/segments/${i}/areas`, value: next }] : []);
         };
         return (
-          <Item key={i} title={str(o.id) ?? `(segments[${i}])`} severity={marks.get(i)} onDelete={() => apply(removeItem(doc(), "segments", i))} testId={`segment-${i}`}>
+          <Item key={i} title={str(o.id) ?? `(segments[${i}])`} severity={marks.get(i)} onDelete={() => deleteItem("segments", i)} testId={`segment-${i}`}>
             <TextField label="ID" value={o.id} onCommit={(v) => v !== "" && renameElement("segments", i, v)} />
             <TextField label="名前 (name)" value={o.name} onCommit={set(p("name"))} />
             <div className="flex flex-col gap-1">

@@ -11,7 +11,7 @@ import { useWorkspace } from "@/store/workspace";
 import { newView } from "@/view/read";
 import { planOf, sceneOf } from "../scene";
 import { applyDrop, dropPart, planDrop } from "./drag";
-import { deleteElement, drawLine, renameElement, renameIface } from "./edit";
+import { deleteElement, deleteItem, drawLine, renameElement, renameIface } from "./edit";
 import { addView, editView, freeTitle, redo, removeView, undo } from "./views";
 
 const elk = new ELK();
@@ -229,6 +229,48 @@ describe("edit", () => {
     ws().reset(reference, source, [view("a", { cells: [{ key: `unknown:${dev}/${iface}`, cell: { row: 0, column: 0 } }] })]);
     renameIface(d, 0, "zz");
     expect(shown().cells[0]!.key).toBe(`unknown:${dev}/zz`);
+  });
+});
+
+describe("show follows the facts", () => {
+  const indexOf = (collection: string, id: string) => ((reference as Record<string, { id: string }[]>)[collection] ?? []).findIndex((x) => x.id === id);
+  const show = (id: string) => ws().views.find((v) => v.id === id)!.show;
+
+  it("renames ids in include, exclude and segments of every view", () => {
+    ws().reset(reference, source, [
+      view("a", { show: { include: { devices: ["hq-rt01", "hq-core01"], areas: ["hq"] }, segments: ["hq-staff"] } }),
+      view("b", { show: { exclude: { devices: ["hq-rt01"], clouds: ["internet"] } } }),
+    ]);
+    renameElement("devices", indexOf("devices", "hq-rt01"), "hq-rt99");
+    renameElement("areas", indexOf("areas", "hq"), "head");
+    renameElement("clouds", indexOf("clouds", "internet"), "inet");
+    renameElement("segments", indexOf("segments", "hq-staff"), "staff");
+    expect(show("a")).toEqual({ include: { devices: ["hq-rt99", "hq-core01"], areas: ["head"] }, segments: ["staff"] });
+    expect(show("b")).toEqual({ exclude: { devices: ["hq-rt99"], clouds: ["inet"] } });
+    for (let i = 0; i < 4; i++) undo();
+    expect(show("a")).toEqual({ include: { devices: ["hq-rt01", "hq-core01"], areas: ["hq"] }, segments: ["hq-staff"] });
+  });
+
+  it("keeps a renamed list free of duplicates", () => {
+    ws().reset(reference, source, [view("a", { show: { segments: ["hq-staff", "hq-guest"] } })]);
+    renameElement("segments", indexOf("segments", "hq-staff"), "hq-guest");
+    expect(show("a").segments).toEqual(["hq-guest"]);
+  });
+
+  it("drops the id of an element deleted on the canvas", async () => {
+    ws().reset(reference, source, [view("a", { show: { include: { clouds: ["internet"], devices: ["hq-rt01"] } } })]);
+    const { graph } = await planOf(elk, reference, shown());
+    await deleteElement(elk, "a", graph, "cloud:internet");
+    expect(show("a")).toEqual({ include: { clouds: [], devices: ["hq-rt01"] } });
+    undo();
+    expect(show("a").include?.clouds).toEqual(["internet"]);
+  });
+
+  it("drops the id of a segment deleted from the panel", () => {
+    ws().reset(reference, source, [view("a", { show: { segments: ["hq-staff", "hq-guest"] } }), view("b")]);
+    deleteItem("segments", indexOf("segments", "hq-staff"));
+    expect(show("a").segments).toEqual(["hq-guest"]);
+    expect(ws().views.find((v) => v.id === "b")!.show).toEqual({});
   });
 });
 

@@ -8,7 +8,7 @@ import type { View } from "@/shared/view";
 import { isPlaceholder } from "@/kinds/diagram/graph";
 import type { Elk } from "@/layout/frames";
 import type { DocOp } from "@/model/docop";
-import type { Collection } from "@/model/draft";
+import { type Collection, isObject, items } from "@/model/draft";
 import { nextInterface } from "@/model/ids";
 import { resolveKey } from "@/model/keys";
 import { connect, type EndpointInput, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
@@ -16,6 +16,7 @@ import { looseOf, useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
 import { planOf, remoteElk } from "../scene";
 import { renameCells, withCells } from "./cells";
+import { dropFromShow, renameInShow } from "./show";
 
 /**
  * The cells of the frames arranged automatically in every view, as they are now: written before a
@@ -34,15 +35,15 @@ async function frozen(elk: Elk, facts: unknown, views: readonly View[]): Promise
   return out;
 }
 
-/** Applies `ops` to the facts with nothing moving in any view: one step. */
-async function inPlace(elk: Elk, ops: readonly DocOp[]): Promise<void> {
+/** Applies `ops` to the facts with nothing moving in any view (each view also changed by `also`): one step. */
+async function inPlace(elk: Elk, ops: readonly DocOp[], also: (view: View) => View = (v) => v): Promise<void> {
   const { facts, views } = useWorkspace.getState();
   const grids = await frozen(elk, facts, views);
   const session = useSession.getState();
   for (const [view, grid] of grids) {
     for (const [key, cell] of Object.entries(grid)) if (key.startsWith("loose:")) session.placeLoose(view, key, looseOf(session, view).areas[key], cell);
   }
-  useWorkspace.getState().change(ops, (vs) => vs.map((v) => withCells(v, grids.get(v.id) ?? {})));
+  useWorkspace.getState().change(ops, (vs) => vs.map((v) => also(withCells(v, grids.get(v.id) ?? {}))));
 }
 
 /**
@@ -124,29 +125,51 @@ export async function deleteElement(elk: Elk, view: string, graph: Graph, key: K
   }
   const at = resolveKey(facts, key);
   if (!at) return;
-  await inPlace(elk, at.collection === "links" ? removeLink(facts, at.index) : removeItem(facts, at.collection, at.index));
+  if (at.collection === "links") return inPlace(elk, removeLink(facts, at.index));
+  await inPlace(elk, removeItem(facts, at.collection, at.index), dropped(facts, at.collection, at.index));
+}
+
+/** An element's id, if no other element of its collection has it (else references cannot be told apart). */
+function uniqueId(facts: unknown, collection: Collection, index: number): string | undefined {
+  const all = items(facts, collection);
+  const it = all[index];
+  const id = isObject(it) && typeof it.id === "string" ? it.id : undefined;
+  return id !== undefined && all.filter((x) => isObject(x) && x.id === id).length === 1 ? id : undefined;
+}
+
+/** What deleting an element does to a view: its id leaves the view's `show`. */
+function dropped(facts: unknown, collection: Collection, index: number): (view: View) => View {
+  const id = uniqueId(facts, collection, index);
+  return id === undefined ? (v) => v : (v) => dropFromShow(v, collection, id);
+}
+
+/** Deletes an element from the panels (a segment, a circuit): the facts, and its id in every view's `show`. */
+export function deleteItem(collection: Collection, index: number): void {
+  const { facts } = useWorkspace.getState();
+  const also = dropped(facts, collection, index);
+  useWorkspace.getState().change(removeItem(facts, collection, index), (vs) => vs.map(also));
 }
 
 const KIND: Partial<Record<Collection, string>> = { areas: "area", devices: "device", clouds: "cloud" };
 
 /**
- * Changes an element's id: its references in the facts, and its cells in every view
- * open. A "?" / "×" at one of a device's interfaces is named by the device: its cells follow too.
+ * Changes an element's id: its references in the facts, and in every view open its cells and the
+ * ids in its `show`. A "?" / "×" at one of a device's interfaces is named by the device: its cells
+ * follow too.
  */
 export function renameElement(collection: Collection, index: number, newId: string): void {
   const { facts } = useWorkspace.getState();
   const ops = renameId(facts, collection, index, newId);
+  const oldId = uniqueId(facts, collection, index);
+  if (oldId === undefined || oldId === newId) return useWorkspace.getState().change(ops);
   const kind = KIND[collection];
-  const it = (facts as Record<string, unknown[]>)[collection]?.[index] as { id?: unknown } | undefined;
-  const oldId = typeof it?.id === "string" ? it.id : undefined;
-  const unique = oldId !== undefined && ((facts as Record<string, unknown[]>)[collection] ?? []).filter((x) => (x as { id?: unknown })?.id === oldId).length === 1;
-  if (!kind || oldId === undefined || oldId === newId || !unique) return useWorkspace.getState().change(ops);
   const rename = (key: Key) => {
     if (key === `${kind}:${oldId}`) return `${kind}:${newId}`;
     for (const end of ["unknown", "none"]) if (kind === "device" && key.startsWith(`${end}:${oldId}/`)) return `${end}:${newId}/${key.slice(end.length + oldId.length + 2)}`;
     return key;
   };
-  useWorkspace.getState().change(ops, (vs) => vs.map((v) => renameCells(v, rename)));
+  const view = (v: View) => renameInShow(kind === undefined ? v : renameCells(v, rename), collection, oldId, newId);
+  useWorkspace.getState().change(ops, (vs) => vs.map(view));
 }
 
 /** Changes an interface's id: the links' ends, and the cells of the "?" / "×" at it. */
