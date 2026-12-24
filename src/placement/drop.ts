@@ -72,16 +72,20 @@ export const BAR = 4;
 const GAP = 12;
 /** How far inside its frame's edge a drop indicator is kept. */
 const INSET = 6;
+/** As layout/ lays columns out (px at 1rem = 16px): the gap between two, and the width of one without items. */
+const COLUMN_GAP = 4 * 16;
+const EMPTY_COLUMN = 6 * 16;
 
 /**
  * The cell for `key` dropped in `frame` with its left edge at `point.x` and its middle at
  * `point.y`:
  * - on a row whose height holds the point, else on a new row between the rows (the rows below move down).
  *   Moved within its frame, its own row is one of them, though it be alone there
- * - in the column at its left edge: a free column is taken; a column taken is taken from its
+ * - in the column under its centre: a free column is taken; a column taken is taken from its
  *   element, which moves right with the rest of the row. With its centre right of everything in
  *   the frame, in a new column after the last
- * Columns are told by the left edges of what is drawn, as items of one column share their left edge.
+ * Columns are told by the centres and widths of what is drawn, as items of one column share their
+ * centre and the column is as wide as the widest of them.
  */
 export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | null, key: Key, size: { width: number; height: number }, point: Point): Placement {
   const members = board.items
@@ -119,21 +123,33 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
     newMiddle = top !== undefined ? top + spacing + size.height / 2 : bottom !== undefined ? bottom - spacing - size.height / 2 : point.y;
   }
 
-  // Columns as drawn: the left edge of column c, from a member and the step between columns.
-  const byColumn = [...members].sort((a, b) => a.cell.column - b.cell.column);
-  const first = byColumn[0];
-  const last = byColumn[byColumn.length - 1];
-  // A column is as wide as the widest in the frame (and a gap): wider, if what is dropped is wider.
-  const widest = Math.max(0, ...banded.map((m) => m.box.width));
-  const step =
-    first && last && last.cell.column > first.cell.column
-      ? (last.box.x - first.box.x) / (last.cell.column - first.cell.column) + Math.max(0, size.width - widest)
-      : Math.max(size.width, widest) + 4 * 16;
-  const left = (c: number) => (first ? first.box.x + (c - first.cell.column) * step : point.x);
+  // Columns as drawn (as layout/coords.ts lays them out): each as wide as the widest in it, a
+  // column without items as wide as a device, a gap apart; items are centred on their column.
+  const columns = new Map<number, { centre: number; width: number }>();
+  for (const m of banded) {
+    const c = columns.get(m.cell.column);
+    if (!c || m.box.width > c.width) columns.set(m.cell.column, { centre: m.box.x + m.box.width / 2, width: m.box.width });
+  }
+  const known = [...columns.keys()].sort((a, b) => a - b);
+  const widthOf = (c: number) => columns.get(c)?.width ?? EMPTY_COLUMN;
+  /** The left edge of column c, walking from the first column drawn. */
+  const left = (c: number) => {
+    if (known.length === 0) return point.x;
+    const k = known[0]!;
+    const from = columns.get(k)!;
+    let x = from.centre - from.width / 2;
+    for (let i = k; i < c; i++) x += widthOf(i) + COLUMN_GAP;
+    for (let i = k; i > c; i--) x -= widthOf(i - 1) + COLUMN_GAP;
+    return x;
+  };
+  const last = Math.max(-1, ...members.map((m) => m.cell.column));
+  // The column its centre is over (half a gap either side counts), else the nearest.
+  const middleX = point.x + size.width / 2;
+  let near = 0;
+  while (near <= last && middleX > left(near) + widthOf(near) + COLUMN_GAP / 2) near++;
   // Its centre right of everything in the frame: a new column at the end.
-  const end = members.length > 0 && point.x + size.width / 2 > Math.max(...members.map((m) => m.box.x + m.box.width));
-  const near = first ? Math.max(0, Math.round((point.x - left(0)) / step)) : 0;
-  const column = end ? Math.max(near, last!.cell.column + 1) : near;
+  const end = members.length > 0 && middleX > Math.max(...members.map((m) => m.box.x + m.box.width));
+  const column = end ? Math.max(near, last + 1) : Math.min(near, last + 1);
 
   const onRow = members.filter((m) => (moved[m.key] ?? m.cell).row === row);
   if (onRow.some((m) => m.cell.column === column)) {
@@ -148,7 +164,9 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
   let marker = newRow
     ? { ...newRow, x: Math.min(...xs), width: Math.max(...members.map((m) => m.box.x + m.box.width), point.x + size.width) - Math.min(...xs) }
     : { x: left(column) - GAP - BAR / 2, y: middle - height / 2, width: BAR, height };
-  let ghost = { x: first ? left(column) : point.x, y: (newMiddle ?? middle) - size.height / 2, width: size.width, height: size.height };
+  // Centred on its column, which it widens if it is wider.
+  const ghostX = known.length > 0 ? left(column) + Math.max(0, (columns.get(column)?.width ?? 0) - size.width) / 2 : point.x;
+  let ghost = { x: ghostX, y: (newMiddle ?? middle) - size.height / 2, width: size.width, height: size.height };
   // Inside the frame: a new column or row at its end is outside it until it grows, so the shadow
   // and the bar are drawn at its right or bottom edge, together.
   const fb = frame !== null ? coords[frame] : undefined;

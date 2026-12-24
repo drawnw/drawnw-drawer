@@ -49,14 +49,27 @@ describe("toCoords", () => {
   };
   const coords = (sizes = {}) => toCoords(elk, { board: BOARD, grid, drawn: ALL, links: LINKS, sizes, rem: 16 });
 
-  it("lines up the left edges of a column, whatever the widths, a frame included", async () => {
+  it("lines up the centres of a column, whatever the widths, a frame included", async () => {
     // sw2 is wide, ap1 narrow.
     const c = await coords({ "device:sw2": { width: 220, height: 84 }, "device:ap1": { width: 40, height: 40 } });
-    expect(c["device:sw2"]!.x).toBe(c["device:core"]!.x);
-    expect(c["device:ap1"]!.x).toBe(c["device:core"]!.x);
-    expect(c["area:f1"]!.x).toBeLessThan(c["device:core"]!.x);
-    // The frame's column is wider than the frame: nothing is pushed over it.
+    const mid = (k: string) => c[k]!.x + c[k]!.width / 2;
+    expect(mid("device:sw2")).toBe(mid("device:core"));
+    expect(mid("device:ap1")).toBe(mid("device:core"));
+    // The widest of the column sets its left edge.
+    expect(c["device:sw2"]!.x).toBeLessThan(c["device:core"]!.x);
     expect(c["area:f1"]!.x + c["area:f1"]!.width).toBeLessThan(c["device:sw2"]!.x);
+  });
+
+  it("widens only the column of a wide item", async () => {
+    // In f1, f1a (column 0) is wide: f1b (column 1) follows it, a gap apart.
+    const narrow = await coords();
+    const wide = await coords({ "device:f1a": { width: 300, height: 84 } });
+    const gap = (c: typeof wide) => c["device:f1b"]!.x - (c["device:f1a"]!.x + c["device:f1a"]!.width);
+    expect(gap(wide)).toBe(64);
+    expect(gap(narrow)).toBe(64);
+    // In hq, core's column is not widened by it: its centre stays a gap right of f1.
+    const right = (c: typeof wide) => c["area:f1"]!.x + c["area:f1"]!.width;
+    expect(wide["device:core"]!.x + wide["device:core"]!.width / 2 - right(wide)).toBe(64 + 48);
   });
 
   it("stacks the rows, and puts what a frame holds inside it", async () => {
