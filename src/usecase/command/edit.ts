@@ -151,7 +151,7 @@ export function deleteItem(collection: Collection, index: number): void {
   useWorkspace.getState().change(removeItem(facts, collection, index), (vs) => vs.map(also));
 }
 
-const KIND: Partial<Record<Collection, string>> = { areas: "area", devices: "device", clouds: "cloud" };
+const KIND: Partial<Record<Collection, string>> = { areas: "area", devices: "device", clouds: "cloud", segments: "segment" };
 
 /**
  * Changes an element's id: its references in the facts, and in every view open its cells and the
