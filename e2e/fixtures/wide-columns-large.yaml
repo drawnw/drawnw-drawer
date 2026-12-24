@@ -1,0 +1,153 @@
+drawnw: "0.2.1"
+network:
+  id: wide-columns-large
+  name: 列幅の確認用 (大きめ)
+areas:
+  - { id: hq, name: 本社, location: 東京都千代田区 }
+  - { id: hq-1f, name: 本社 1F, parent: hq }
+  - { id: hq-2f, name: 本社 2F, parent: hq }
+  - { id: hq-3f, name: 本社 3F, parent: hq }
+  - { id: hq-sv, name: 本社 サーバー室, parent: hq }
+  - { id: osaka, name: 大阪支社, location: 大阪府大阪市 }
+  - { id: osaka-1f, name: 大阪支社 1F, parent: osaka }
+  - { id: osaka-2f, name: 大阪支社 2F, parent: osaka }
+  - { id: nagoya, name: 名古屋営業所, location: 愛知県名古屋市 }
+  - { id: fukuoka, name: 福岡営業所, location: 福岡県福岡市 }
+  - { id: sendai, name: 仙台営業所, location: 宮城県仙台市 }
+  - { id: sapporo, name: 札幌営業所, location: 北海道札幌市 }
+clouds:
+  - { id: inet, name: インターネット, kind: internet }
+  - { id: vpn, name: IP-VPN 網, kind: vpn }
+circuits:
+  - { id: hq-inet, provider: サンプル通信, service: インターネット接続, bandwidth: 10G, status: active }
+  - { id: hq-vpn, provider: サンプル通信, service: IP-VPN, bandwidth: 1G, status: active }
+  - { id: osaka-vpn, provider: サンプル通信, service: IP-VPN, bandwidth: 1G, status: active }
+  - { id: nagoya-vpn, provider: サンプル通信, service: IP-VPN, bandwidth: 100M, status: active }
+  - { id: fukuoka-vpn, provider: サンプル通信, service: IP-VPN, bandwidth: 100M, status: active }
+  - { id: sendai-vpn, provider: サンプル通信, service: IP-VPN, bandwidth: 100M, status: active }
+  - { id: sapporo-vpn, provider: サンプル通信, service: IP-VPN, bandwidth: 100M, status: active }
+devices:
+  - { id: hq-rt01, area: hq, role: router }
+  - { id: hq-rt02, area: hq, role: router }
+  - { id: hq-fw01, area: hq, role: firewall }
+  - { id: hq-core01, area: hq, role: l3switch }
+  - { id: hq-wlc01, area: hq, role: wireless-controller }
+  - { id: hq-1f-sw01, area: hq-1f, role: l2switch }
+  - { id: hq-1f-ap01, area: hq-1f, role: ap }
+  - { id: hq-1f-ap02, area: hq-1f, role: ap }
+  - { id: hq-1f-ap03, area: hq-1f, role: ap }
+  - { id: hq-1f-pc01, area: hq-1f, role: client }
+  - { id: hq-1f-pc02, area: hq-1f, role: client }
+  - { id: hq-1f-pc03, area: hq-1f, role: client }
+  - { id: hq-2f-sw01, area: hq-2f, role: l2switch }
+  - { id: hq-2f-ap01, area: hq-2f, role: ap }
+  - { id: hq-2f-ap02, area: hq-2f, role: ap }
+  - { id: hq-2f-pc01, area: hq-2f, role: client }
+  - { id: hq-3f-sw01, area: hq-3f, role: l2switch }
+  - { id: hq-3f-pc01, area: hq-3f, role: client }
+  - { id: hq-3f-pc02, area: hq-3f, role: client }
+  - { id: hq-3f-pc03, area: hq-3f, role: client }
+  - { id: hq-3f-pc04, area: hq-3f, role: client }
+  - { id: hq-3f-pc05, area: hq-3f, role: client }
+  - { id: hq-sv-sw01, area: hq-sv, role: l3switch }
+  - { id: hq-lb01, area: hq-sv, role: loadbalancer }
+  - { id: hq-sv01, area: hq-sv, role: server }
+  - { id: hq-sv02, area: hq-sv, role: server }
+  - { id: hq-sv03, area: hq-sv, role: server }
+  - { id: hq-sv04, area: hq-sv, role: server }
+  - { id: hq-sv05, area: hq-sv, role: server }
+  - { id: hq-sv06, area: hq-sv, role: server }
+  - { id: osaka-rt01, area: osaka, role: router }
+  - { id: osaka-core01, area: osaka, role: l3switch }
+  - { id: osaka-1f-sw01, area: osaka-1f, role: l2switch }
+  - { id: osaka-1f-ap01, area: osaka-1f, role: ap }
+  - { id: osaka-1f-ap02, area: osaka-1f, role: ap }
+  - { id: osaka-1f-ap03, area: osaka-1f, role: ap }
+  - { id: osaka-2f-sw01, area: osaka-2f, role: l2switch }
+  - { id: osaka-2f-pc01, area: osaka-2f, role: client }
+  - { id: osaka-2f-pc02, area: osaka-2f, role: client }
+  - { id: osaka-2f-pc03, area: osaka-2f, role: client }
+  - { id: osaka-2f-pc04, area: osaka-2f, role: client }
+  - { id: nagoya-rt01, area: nagoya, role: router }
+  - { id: nagoya-sw01, area: nagoya, role: l2switch }
+  - { id: nagoya-ap01, area: nagoya, role: ap }
+  - { id: nagoya-pc01, area: nagoya, role: client }
+  - { id: nagoya-pc02, area: nagoya, role: client }
+  - { id: fukuoka-rt01, area: fukuoka, role: router }
+  - { id: fukuoka-sw01, area: fukuoka, role: l2switch }
+  - { id: fukuoka-ap01, area: fukuoka, role: ap }
+  - { id: fukuoka-pc01, area: fukuoka, role: client }
+  - { id: fukuoka-pc02, area: fukuoka, role: client }
+  - { id: sendai-rt01, area: sendai, role: router }
+  - { id: sendai-sw01, area: sendai, role: l2switch }
+  - { id: sendai-ap01, area: sendai, role: ap }
+  - { id: sendai-pc01, area: sendai, role: client }
+  - { id: sendai-pc02, area: sendai, role: client }
+  - { id: sapporo-rt01, area: sapporo, role: router }
+  - { id: sapporo-sw01, area: sapporo, role: l2switch }
+  - { id: sapporo-ap01, area: sapporo, role: ap }
+  - { id: sapporo-pc01, area: sapporo, role: client }
+  - { id: sapporo-pc02, area: sapporo, role: client }
+links:
+  - { type: carrier, endpoints: [{ device: hq-rt01, interface: GigabitEthernet0/0/0 }, { cloud: inet }], circuit: hq-inet }
+  - { type: carrier, endpoints: [{ device: hq-rt02, interface: GigabitEthernet0/0/0 }, { cloud: vpn }], circuit: hq-vpn }
+  - { type: cable, endpoints: [{ device: hq-rt01, interface: GigabitEthernet0/0/1 }, { device: hq-fw01, interface: ethernet1/1 }] }
+  - { type: cable, endpoints: [{ device: hq-fw01, interface: ethernet1/2 }, { device: hq-core01, interface: TwentyFiveGigE1/0/48 }] }
+  - { type: cable, endpoints: [{ device: hq-rt02, interface: GigabitEthernet0/0/1 }, { device: hq-core01, interface: TwentyFiveGigE1/0/47 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: TwentyFiveGigE1/0/46 }, { device: hq-wlc01, interface: TenGigabitEthernet0/0/1 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: TwentyFiveGigE1/0/1 }, { device: hq-1f-sw01, interface: TenGigabitEthernet1/1/1 }] }
+  - { type: cable, endpoints: [{ device: hq-1f-sw01, interface: GigabitEthernet1/0/1 }, { device: hq-1f-ap01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-1f-sw01, interface: GigabitEthernet1/0/2 }, { device: hq-1f-ap02, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-1f-sw01, interface: GigabitEthernet1/0/3 }, { device: hq-1f-ap03, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-1f-sw01, interface: GigabitEthernet1/0/11 }, { device: hq-1f-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-1f-sw01, interface: GigabitEthernet1/0/12 }, { device: hq-1f-pc02, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-1f-sw01, interface: GigabitEthernet1/0/13 }, { device: hq-1f-pc03, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: TwentyFiveGigE1/0/2 }, { device: hq-2f-sw01, interface: port25 }] }
+  - { type: cable, endpoints: [{ device: hq-2f-sw01, interface: port1 }, { device: hq-2f-ap01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-2f-sw01, interface: port2 }, { device: hq-2f-ap02, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-2f-sw01, interface: port3 }, { device: hq-2f-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: TwentyFiveGigE1/0/3 }, { device: hq-3f-sw01, interface: port25 }] }
+  - { type: cable, endpoints: [{ device: hq-3f-sw01, interface: port1 }, { device: hq-3f-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-3f-sw01, interface: port2 }, { device: hq-3f-pc02, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-3f-sw01, interface: port3 }, { device: hq-3f-pc03, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-3f-sw01, interface: port4 }, { device: hq-3f-pc04, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-3f-sw01, interface: port5 }, { device: hq-3f-pc05, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: TwentyFiveGigE1/0/4 }, { device: hq-sv-sw01, interface: HundredGigE1/0/49 }] }
+  - { type: cable, endpoints: [{ device: hq-sv-sw01, interface: TenGigabitEthernet1/0/24 }, { device: hq-lb01, interface: ge-1/1 }] }
+  - { type: cable, endpoints: [{ device: hq-sv-sw01, interface: TenGigabitEthernet1/0/1 }, { device: hq-sv01, interface: ens1f0 }] }
+  - { type: cable, endpoints: [{ device: hq-sv-sw01, interface: TenGigabitEthernet1/0/2 }, { device: hq-sv02, interface: ens1f0 }] }
+  - { type: cable, endpoints: [{ device: hq-sv-sw01, interface: TenGigabitEthernet1/0/3 }, { device: hq-sv03, interface: ens1f0 }] }
+  - { type: cable, endpoints: [{ device: hq-sv-sw01, interface: TenGigabitEthernet1/0/4 }, { device: hq-sv04, interface: ens1f0 }] }
+  - { type: cable, endpoints: [{ device: hq-sv-sw01, interface: TenGigabitEthernet1/0/5 }, { device: hq-sv05, interface: ens1f0 }] }
+  - { type: cable, endpoints: [{ device: hq-sv-sw01, interface: TenGigabitEthernet1/0/6 }, { device: hq-sv06, interface: ens1f0 }] }
+  - { type: carrier, endpoints: [{ device: osaka-rt01, interface: wan1 }, { cloud: vpn }], circuit: osaka-vpn }
+  - { type: cable, endpoints: [{ device: osaka-rt01, interface: lan1 }, { device: osaka-core01, interface: port48 }] }
+  - { type: cable, endpoints: [{ device: osaka-core01, interface: port1 }, { device: osaka-1f-sw01, interface: port25 }] }
+  - { type: cable, endpoints: [{ device: osaka-1f-sw01, interface: port1 }, { device: osaka-1f-ap01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: osaka-1f-sw01, interface: port2 }, { device: osaka-1f-ap02, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: osaka-1f-sw01, interface: port3 }, { device: osaka-1f-ap03, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: osaka-core01, interface: port2 }, { device: osaka-2f-sw01, interface: port25 }] }
+  - { type: cable, endpoints: [{ device: osaka-2f-sw01, interface: port1 }, { device: osaka-2f-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: osaka-2f-sw01, interface: port2 }, { device: osaka-2f-pc02, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: osaka-2f-sw01, interface: port3 }, { device: osaka-2f-pc03, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: osaka-2f-sw01, interface: port4 }, { device: osaka-2f-pc04, interface: eth0 }] }
+  - { type: carrier, endpoints: [{ device: nagoya-rt01, interface: wan1 }, { cloud: vpn }], circuit: nagoya-vpn }
+  - { type: cable, endpoints: [{ device: nagoya-rt01, interface: lan1 }, { device: nagoya-sw01, interface: port8 }] }
+  - { type: cable, endpoints: [{ device: nagoya-sw01, interface: port1 }, { device: nagoya-ap01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: nagoya-sw01, interface: port2 }, { device: nagoya-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: nagoya-sw01, interface: port3 }, { device: nagoya-pc02, interface: eth0 }] }
+  - { type: carrier, endpoints: [{ device: fukuoka-rt01, interface: wan1 }, { cloud: vpn }], circuit: fukuoka-vpn }
+  - { type: cable, endpoints: [{ device: fukuoka-rt01, interface: lan1 }, { device: fukuoka-sw01, interface: port8 }] }
+  - { type: cable, endpoints: [{ device: fukuoka-sw01, interface: port1 }, { device: fukuoka-ap01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: fukuoka-sw01, interface: port2 }, { device: fukuoka-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: fukuoka-sw01, interface: port3 }, { device: fukuoka-pc02, interface: eth0 }] }
+  - { type: carrier, endpoints: [{ device: sendai-rt01, interface: wan1 }, { cloud: vpn }], circuit: sendai-vpn }
+  - { type: cable, endpoints: [{ device: sendai-rt01, interface: lan1 }, { device: sendai-sw01, interface: port8 }] }
+  - { type: cable, endpoints: [{ device: sendai-sw01, interface: port1 }, { device: sendai-ap01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: sendai-sw01, interface: port2 }, { device: sendai-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: sendai-sw01, interface: port3 }, { device: sendai-pc02, interface: eth0 }] }
+  - { type: carrier, endpoints: [{ device: sapporo-rt01, interface: wan1 }, { cloud: vpn }], circuit: sapporo-vpn }
+  - { type: cable, endpoints: [{ device: sapporo-rt01, interface: lan1 }, { device: sapporo-sw01, interface: port8 }] }
+  - { type: cable, endpoints: [{ device: sapporo-sw01, interface: port1 }, { device: sapporo-ap01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: sapporo-sw01, interface: port2 }, { device: sapporo-pc01, interface: eth0 }] }
+  - { type: cable, endpoints: [{ device: sapporo-sw01, interface: port3 }, { device: sapporo-pc02, interface: eth0 }] }

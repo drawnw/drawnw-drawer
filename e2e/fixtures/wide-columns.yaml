@@ -1,0 +1,38 @@
+drawnw: "0.2.1"
+network:
+  id: wide-columns
+  name: 列幅の確認用
+areas:
+  - { id: hq, name: 本社 }
+  - { id: br, name: 支社 }
+clouds:
+  - { id: inet, name: インターネット, kind: internet }
+circuits:
+  - { id: hq-inet, provider: サンプル通信, service: インターネット接続, bandwidth: 1G, status: active }
+  - { id: br-inet, provider: サンプル通信, service: インターネット接続, bandwidth: 1G, status: active }
+devices:
+  # 本社: core01 は下辺に長い IF 名が 6 個並ぶので、とても幅が広い
+  - { id: hq-rt01, area: hq, role: router }
+  - { id: hq-core01, area: hq, role: l3switch }
+  - { id: hq-sw01, area: hq, role: l2switch }
+  - { id: hq-sw02, area: hq, role: l2switch }
+  - { id: hq-sw03, area: hq, role: l2switch }
+  - { id: hq-sw04, area: hq, role: l2switch }
+  - { id: hq-sw05, area: hq, role: l2switch }
+  - { id: hq-sw06, area: hq, role: l2switch }
+  # 支社: 細い機器だけ。本社の幅の影響を受けないことの確認用
+  - { id: br-rt01, area: br, role: router }
+  - { id: br-sw01, area: br, role: l2switch }
+  - { id: br-sw02, area: br, role: l2switch }
+links:
+  - { type: carrier, endpoints: [{ device: hq-rt01, interface: wan1 }, { cloud: inet }], circuit: hq-inet }
+  - { type: carrier, endpoints: [{ device: br-rt01, interface: wan1 }, { cloud: inet }], circuit: br-inet }
+  - { type: cable, endpoints: [{ device: hq-rt01, interface: lan1 }, { device: hq-core01, interface: TenGigabitEthernet1/1/1 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: GigabitEthernet1/0/1 }, { device: hq-sw01, interface: port1 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: GigabitEthernet1/0/2 }, { device: hq-sw02, interface: port1 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: GigabitEthernet1/0/3 }, { device: hq-sw03, interface: port1 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: GigabitEthernet1/0/4 }, { device: hq-sw04, interface: port1 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: GigabitEthernet1/0/5 }, { device: hq-sw05, interface: port1 }] }
+  - { type: cable, endpoints: [{ device: hq-core01, interface: GigabitEthernet1/0/6 }, { device: hq-sw06, interface: port1 }] }
+  - { type: cable, endpoints: [{ device: br-rt01, interface: lan1 }, { device: br-sw01, interface: port1 }] }
+  - { type: cable, endpoints: [{ device: br-rt01, interface: lan2 }, { device: br-sw02, interface: port1 }] }
