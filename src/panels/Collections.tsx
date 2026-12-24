@@ -3,9 +3,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DocOp } from "@/model/docop";
 import { arr, isObject, items, str } from "@/model/draft";
-import { addCircuit, addSegment, setField } from "@/model/ops";
+import { addCircuit, setField } from "@/model/ops";
 import { useWorkspace } from "@/store/workspace";
-import { changeFacts, deleteItem, renameElement } from "@/usecase/command/edit";
+import { changeFacts, deleteItem, newSegment, renameElement } from "@/usecase/command/edit";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
 import type { Severity } from "@/diagram/marks";
@@ -112,7 +112,7 @@ export function Segments({ marks }: { marks: Map<number, Severity> }) {
           </Item>
         );
       })}
-      <AddButton label="セグメントを追加" testId="add-segment" onClick={() => apply(addSegment(doc(), areaIds.slice(0, 1)).ops)} />
+      <AddButton label="セグメントを追加" testId="add-segment" onClick={() => newSegment(areaIds.slice(0, 1))} />
     </div>
   );
 }

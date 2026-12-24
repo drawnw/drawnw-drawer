@@ -2,7 +2,7 @@
 // things: before lines change, the frames arranged automatically in every view get
 // the cells they have now, in the same step.
 import type { Key } from "@/shared/board";
-import type { Graph, GraphNode } from "@/shared/drawing";
+import { type Graph, type GraphNode, TAP } from "@/shared/drawing";
 import type { Grid } from "@/shared/grid";
 import type { View } from "@/shared/view";
 import { isPlaceholder } from "@/kinds/diagram/graph";
@@ -11,7 +11,7 @@ import type { DocOp } from "@/model/docop";
 import { type Collection, isObject, items } from "@/model/draft";
 import { nextInterface } from "@/model/ids";
 import { resolveKey } from "@/model/keys";
-import { connect, type EndpointInput, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
+import { addSegment, connect, type EndpointInput, joinSegment, leaveSegment, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
 import { looseOf, useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
 import { planOf, remoteElk } from "../scene";
@@ -115,9 +115,20 @@ export async function deleteShown(graph: Graph, key: Key): Promise<void> {
   if (view !== null) await deleteElement(remoteElk, view, graph, key);
 }
 
-/** Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. */
+/**
+ * Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. Deleting a line
+ * to a bus (kind bus) takes its interface out of the segment.
+ */
 export async function deleteElement(elk: Elk, view: string, graph: Graph, key: Key): Promise<void> {
   const facts = useWorkspace.getState().facts;
+  const tap = graph.edges.find((e) => e.key === key && e.type === TAP);
+  if (tap) {
+    const device = graph.nodes.find((n) => n.key === tap.source);
+    const segment = graph.nodes.find((n) => n.key === tap.target);
+    if (device?.kind !== "device" || segment?.kind !== "segment" || segment.id === undefined || tap.sourcePort === undefined) return;
+    await inPlace(elk, leaveSegment(facts, device.index, tap.sourcePort, segment.id));
+    return;
+  }
   const node = graph.nodes.find((n) => n.key === key);
   if (isPlaceholder(node) || node?.kind === "missing") {
     if (node.link < 0) useSession.getState().removeLoose(view, [key]);
@@ -142,6 +153,50 @@ function uniqueId(facts: unknown, collection: Collection, index: number): string
 function dropped(facts: unknown, collection: Collection, index: number): (view: View) => View {
   const id = uniqueId(facts, collection, index);
   return id === undefined ? (v) => v : (v) => dropFromShow(v, collection, id);
+}
+
+/**
+ * The interfaces a line from `device` to `segment` can take (kind bus): those of the device not in the
+ * segment yet, and a new one to offer when there are none. Undefined when a line cannot be drawn
+ * between the two (not a device and a bus, or one without an id).
+ */
+export function tapChoices(graph: Graph, from: Key, to: Key): { device: Key; segment: Key; interfaces: string[]; fresh: string } | undefined {
+  const a = graph.nodes.find((n) => n.key === from);
+  const b = graph.nodes.find((n) => n.key === to);
+  const [device, segment] = a?.kind === "segment" ? [b, a] : [a, b];
+  if (device?.kind !== "device" || segment?.kind !== "segment" || device.id === undefined || segment.id === undefined) return undefined;
+  const facts = useWorkspace.getState().facts;
+  const d = items(facts, "devices")[device.index];
+  const ids: string[] = [];
+  for (const f of isObject(d) && Array.isArray(d.interfaces) ? d.interfaces : []) {
+    const id = isObject(f) && typeof f.id === "string" ? f.id : undefined;
+    if (id === undefined || ids.includes(id)) continue;
+    const segs = isObject(f) && Array.isArray(f.segments) ? f.segments : [];
+    if (!segs.includes(segment.id)) ids.push(id);
+  }
+  return { device: device.key, segment: segment.key, interfaces: ids, fresh: nextInterface(facts, device.id) };
+}
+
+/** A line from a device to a bus (kind bus): puts `iface` (declared if new) in the segment. Nothing moves. */
+export async function drawTap(elk: Elk, graph: Graph, device: Key, iface: string, segment: Key): Promise<boolean> {
+  const d = graph.nodes.find((n) => n.key === device);
+  const s = graph.nodes.find((n) => n.key === segment);
+  if (d?.kind !== "device" || s?.kind !== "segment" || s.id === undefined || iface === "") return false;
+  const ops = joinSegment(useWorkspace.getState().facts, d.index, iface, s.id);
+  if (ops.length > 0) await inPlace(elk, ops);
+  return true;
+}
+
+/**
+ * A new segment (from the panels), in `areas`: it is added to what every bus view draws (not to the
+ * regions of diagram views). Returns its id.
+ */
+export function newSegment(areas: string[]): string {
+  const added = addSegment(useWorkspace.getState().facts, areas);
+  useWorkspace.getState().change(added.ops, (vs) =>
+    vs.map((v) => (v.kind === "bus" ? { ...v, show: { ...v.show, segments: [...(v.show.segments ?? []), added.id] } } : v)),
+  );
+  return added.id;
 }
 
 /** Deletes an element from the panels (a segment, a circuit): the facts, and its id in every view's `show`. */

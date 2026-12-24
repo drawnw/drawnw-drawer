@@ -11,7 +11,7 @@ import { useWorkspace } from "@/store/workspace";
 import { newView } from "@/view/read";
 import { planOf, sceneOf } from "../scene";
 import { applyDrop, dropPart, planDrop } from "./drag";
-import { deleteElement, deleteItem, drawLine, renameElement, renameIface } from "./edit";
+import { deleteElement, deleteItem, drawLine, drawTap, newSegment, renameElement, renameIface, tapChoices } from "./edit";
 import { addView, editView, freeTitle, redo, removeView, undo } from "./views";
 
 const elk = new ELK();
@@ -261,6 +261,53 @@ describe("dragging in a bus view", () => {
     const drop = planDrop(scene, reference, "segment:hq-guest", bus, { x: pointer.x - 300, y: pointer.y }, pointer, 16)!;
     expect(drop.cells["segment:hq-guest"]).toEqual({ row: 0, column: scene.grid["device:hq-rt01"]!.column });
     expect(drop.cells["device:hq-rt01"]!.row).toBe(scene.grid["device:hq-rt01"]!.row + 1);
+  });
+});
+
+describe("lines to buses", () => {
+  const busView = (id = "a") => view(id, { kind: "bus", show: { segments: ["hq-staff", "hq-guest"] } });
+  const ifaceOf = (device: string, id: string) =>
+    ((ws().facts as { devices: { id: string; interfaces?: { id: string; segments?: string[] }[] }[] }).devices.find((d) => d.id === device)!.interfaces ?? []).find((f) => f.id === id);
+
+  it("offers the device's interfaces not in the segment yet, and a new one", async () => {
+    ws().reset(reference, source, [busView()]);
+    const { graph } = await planOf(elk, reference, shown());
+    const c = tapChoices(graph, "segment:hq-guest", "device:hq-rt01")!;
+    expect(c).toEqual({ device: "device:hq-rt01", segment: "segment:hq-guest", interfaces: ["wan1", "lan1"], fresh: "if-1" });
+    expect(tapChoices(graph, "device:hq-rt01", "device:hq-core01")).toBeUndefined();
+  });
+
+  it("puts an interface in a segment, and takes it out when its line is deleted; nothing moves", async () => {
+    ws().reset(reference, source, [busView(), view("b")]);
+    const before = await planOf(elk, reference, shown());
+    expect(await drawTap(elk, before.graph, "device:hq-rt01", "lan1", "segment:hq-guest")).toBe(true);
+    expect(ifaceOf("hq-rt01", "lan1")!.segments).toEqual(["hq-staff", "hq-guest"]);
+    // The frames arranged automatically got their cells first: nothing already drawn moved.
+    const after = await planOf(elk, ws().facts, shown());
+    for (const k of before.items) expect(after.grid[k], k).toEqual(before.grid[k]);
+    const tap = after.graph.edges.find((e) => e.source === "device:hq-rt01" && e.target === "segment:hq-guest")!;
+    await deleteElement(elk, "a", after.graph, tap.key);
+    expect(ifaceOf("hq-rt01", "lan1")!.segments).toEqual(["hq-staff"]);
+  });
+
+  it("declares a new interface drawn to a bus", async () => {
+    ws().reset(reference, source, [busView()]);
+    const { graph } = await planOf(elk, reference, shown());
+    await drawTap(elk, graph, "device:br-rt01", "lan9", "segment:hq-staff");
+    expect(ifaceOf("br-rt01", "lan9")).toEqual({ id: "lan9", segments: ["hq-staff"] });
+  });
+
+  it("adds a new segment to what every bus view draws, not to a diagram's regions", () => {
+    ws().reset(reference, source, [busView(), view("b", { show: { segments: ["hq-staff"] } })]);
+    const id = newSegment(["hq"]);
+    expect(ws().views.map((v) => v.show.segments)).toEqual([["hq-staff", "hq-guest", id], ["hq-staff"]]);
+    undo();
+    expect(ws().views.map((v) => v.show.segments)).toEqual([["hq-staff", "hq-guest"], ["hq-staff"]]);
+  });
+
+  it("makes a new bus view drawing every segment there is", () => {
+    const id = addView("BUS", "bus");
+    expect(ws().views.find((v) => v.id === id)).toMatchObject({ kind: "bus", show: { segments: ["hq-staff", "hq-guest"] }, cells: [] });
   });
 });
 

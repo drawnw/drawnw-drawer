@@ -103,6 +103,44 @@ export function declareInterfaces(doc: unknown, eps: readonly EndpointInput[]): 
   return ops;
 }
 
+/**
+ * Puts a device's interface in a segment (kind bus: a line drawn to a bus): adds the segment to the
+ * interface's `segments`, declaring the interface if the device has none with that id.
+ */
+export function joinSegment(doc: unknown, device: number, iface: string, segment: string): DocOp[] {
+  const d = items(doc, "devices")[device];
+  if (!isObject(d)) return [];
+  const list = arr(d.interfaces);
+  const at = list.findIndex((f) => isObject(f) && f.id === iface);
+  if (at < 0) {
+    const value = { id: iface, segments: [segment] };
+    return [Array.isArray(d.interfaces) ? { op: "insert", pointer: pointer("devices", device, "interfaces", "-"), value } : { op: "set", pointer: pointer("devices", device, "interfaces"), value: [value] }];
+  }
+  const f = list[at] as Record<string, unknown>;
+  if (arr(f.segments).includes(segment)) return [];
+  return Array.isArray(f.segments)
+    ? [{ op: "insert", pointer: pointer("devices", device, "interfaces", at, "segments", "-"), value: segment }]
+    : [{ op: "set", pointer: pointer("devices", device, "interfaces", at, "segments"), value: [segment] }];
+}
+
+/**
+ * Takes a device's interface out of a segment (kind bus: a line to a bus deleted): every entry of
+ * the segment in the interface's `segments` (the first interface with the id, as for U-2). A list
+ * left empty goes.
+ */
+export function leaveSegment(doc: unknown, device: number, iface: string, segment: string): DocOp[] {
+  const d = items(doc, "devices")[device];
+  const list = isObject(d) ? arr(d.interfaces) : [];
+  const at = list.findIndex((f) => isObject(f) && f.id === iface);
+  const f = list[at];
+  if (!isObject(f)) return [];
+  const segments = arr(f.segments);
+  if (!segments.includes(segment)) return [];
+  const rest = segments.filter((s) => s !== segment);
+  const path = pointer("devices", device, "interfaces", at, "segments");
+  return [rest.length > 0 ? { op: "set", pointer: path, value: rest } : { op: "remove", pointer: path }];
+}
+
 /** A new link between two endpoints. */
 export function connect(doc: unknown, a: EndpointInput, b: EndpointInput, type: LinkType): DocOp[] {
   return [...declareInterfaces(doc, [a, b]), append(doc, "links", { type, endpoints: [a, b] })];

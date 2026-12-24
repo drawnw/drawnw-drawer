@@ -1,5 +1,6 @@
 // Views: adding, removing, renaming, choosing what they show; and undo / redo, which
 // show a view the step changed.
+import { isObject, items } from "@/model/draft";
 import type { Show, View } from "@/shared/view";
 import { newView } from "@/view/read";
 import { useSession } from "@/store/session";
@@ -22,11 +23,20 @@ export function freeTitle(views: readonly View[], title: string): string {
   for (let n = 2; ; n++) if (!used.has(`${title} ${n}`)) return `${title} ${n}`;
 }
 
-/** Adds a view of the facts open (everything shown, nothing placed) and shows it. Returns its id. */
-export function addView(title: string): string {
+/** The segment ids in the facts, each once, as written. */
+function segmentIds(facts: unknown): string[] {
+  return [...new Set(items(facts, "segments").flatMap((s) => (isObject(s) && typeof s.id === "string" ? [s.id] : [])))];
+}
+
+/**
+ * Adds a view of the facts open, of kind `kind`, nothing placed, and shows it. A diagram shows
+ * everything; a bus view every segment there is now. Returns its id.
+ */
+export function addView(title: string, kind: "diagram" | "bus" = "diagram"): string {
   const { views, facts } = useWorkspace.getState();
   const id = nextViewId(views);
-  const view = newView(id, fileNameOf(facts), freeTitle(views, title));
+  const show: Show = kind === "bus" ? { segments: segmentIds(facts) } : {};
+  const view = newView(id, fileNameOf(facts), freeTitle(views, title), kind, show);
   useWorkspace.getState().change([], (vs) => [...vs, view]);
   useSession.getState().setActiveView(id);
   return id;
