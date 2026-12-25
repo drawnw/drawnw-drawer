@@ -59,7 +59,8 @@ export interface GraphEdge {
   label?: string;
   /**
    * Kind bus: a line from an interface to a bus (type `tap`; `source` the device, `target` the
-   * segment), with the interface's addresses, shortened to their host parts (spec §4 bus H-1 to H-3).
+   * segment), with the interface's addresses in the bus's network, shortened to their host parts
+   * (spec §4 bus B-4, H-1 to H-3).
    */
   addresses?: string[];
 }

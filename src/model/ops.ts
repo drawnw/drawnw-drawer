@@ -105,22 +105,29 @@ export function declareInterfaces(doc: unknown, eps: readonly EndpointInput[]): 
 
 /**
  * Puts a device's interface in a segment (kind bus: a line drawn to a bus): adds the segment to the
- * interface's `segments`, declaring the interface if the device has none with that id.
+ * interface's `segments`, and sets `fields` on it (its address in the segment), declaring the
+ * interface if the device has none with that id.
  */
-export function joinSegment(doc: unknown, device: number, iface: string, segment: string): DocOp[] {
+export function joinSegment(doc: unknown, device: number, iface: string, segment: string, fields: Record<string, string> = {}): DocOp[] {
   const d = items(doc, "devices")[device];
   if (!isObject(d)) return [];
   const list = arr(d.interfaces);
   const at = list.findIndex((f) => isObject(f) && f.id === iface);
   if (at < 0) {
-    const value = { id: iface, segments: [segment] };
+    const value = { id: iface, ...fields, segments: [segment] };
     return [Array.isArray(d.interfaces) ? { op: "insert", pointer: pointer("devices", device, "interfaces", "-"), value } : { op: "set", pointer: pointer("devices", device, "interfaces"), value: [value] }];
   }
   const f = list[at] as Record<string, unknown>;
-  if (arr(f.segments).includes(segment)) return [];
-  return Array.isArray(f.segments)
-    ? [{ op: "insert", pointer: pointer("devices", device, "interfaces", at, "segments", "-"), value: segment }]
-    : [{ op: "set", pointer: pointer("devices", device, "interfaces", at, "segments"), value: [segment] }];
+  const ops: DocOp[] = Object.entries(fields)
+    .filter(([k, v]) => f[k] !== v)
+    .map(([k, v]) => ({ op: "set", pointer: pointer("devices", device, "interfaces", at, k), value: v }));
+  if (arr(f.segments).includes(segment)) return ops;
+  ops.push(
+    Array.isArray(f.segments)
+      ? { op: "insert", pointer: pointer("devices", device, "interfaces", at, "segments", "-"), value: segment }
+      : { op: "set", pointer: pointer("devices", device, "interfaces", at, "segments"), value: [segment] },
+  );
+  return ops;
 }
 
 /**

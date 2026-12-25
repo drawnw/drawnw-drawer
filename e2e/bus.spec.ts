@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { join } from "node:path";
 
-const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../drawnw-core"), "crates/drawnw-check/tests/fixtures");
-const REFERENCE = join(FIXTURES, "valid/reference_example.yaml");
+// BUS図の題材: the L2 switch is in both segments with no address.
+const BUS = join(import.meta.dirname, "fixtures/bus.yaml");
 const node = (page: Page, key: string) => page.locator(`.react-flow__node[data-id="${key}"]`);
 const taps = (page: Page) => page.locator(".react-flow__edge-tap");
 
@@ -24,34 +24,37 @@ async function settledBox(page: Page, key: string) {
 
 async function openBusView(page: Page) {
   await page.goto("/");
-  await page.getByTestId("open-input").setInputFiles(REFERENCE);
+  await page.getByTestId("open-input").setInputFiles(BUS);
   await expect(node(page, "device:hq-rt01")).toBeVisible();
   await page.getByTestId("view-add-bus").click();
   await expect(node(page, "segment:hq-staff")).toBeVisible();
 }
 
-test("a bus view draws the segments as buses, the devices on them with their areas, and host addresses", async ({ page }) => {
+test("a bus view draws the segments as buses, the devices with an address on them with their areas, and host addresses", async ({ page }) => {
   await openBusView(page);
   // Its tab is marked; the first view, a diagram, is not.
   await expect(page.locator('[data-testid^="view-kind-"]')).toHaveCount(1);
   await expect(node(page, "segment:hq-guest")).toBeVisible();
-  // Not joined to a bus: not drawn. No clouds, no links.
-  await expect(node(page, "device:br-rt01")).toHaveCount(0);
-  await expect(node(page, "cloud:internet")).toHaveCount(0);
+  // In both segments with no address: not drawn. No links.
+  await expect(node(page, "device:hq-sv01")).toBeVisible();
+  await expect(node(page, "device:hq-floor01")).toHaveCount(0);
   await expect(page.locator(".react-flow__edge-link")).toHaveCount(0);
+  await expect(taps(page)).toHaveCount(4);
   await expect(node(page, "segment:hq-staff")).toContainText("社員用");
   await expect(node(page, "segment:hq-staff")).toContainText("VLAN 10");
   await expect(node(page, "device:hq-rt01").getByTestId("device-area")).toHaveText("本社 1F");
-  await expect(page.getByTestId("tap-addresses").filter({ hasText: /^\.1$/ })).toHaveCount(1);
+  // Host parts: .1 (router, staff), .2 (L3 switch, staff), .1 (L3 switch, guest), .10 (server, guest).
+  await expect(page.getByTestId("tap-addresses")).toHaveText([".1", ".2", ".1", ".10"]);
   // The parts list is for diagrams; the legend chooses the buses.
   await expect(page.getByTestId("part-area")).toHaveCount(0);
   await page.getByTestId("legend-hq-guest").uncheck();
   await expect(node(page, "segment:hq-guest")).toHaveCount(0);
-  await expect(node(page, "device:hq-floor01")).toBeVisible();
+  await expect(node(page, "device:hq-sv01")).toHaveCount(0);
+  await expect(node(page, "device:hq-core01")).toBeVisible();
   await page.screenshot({ path: "test-results/bus.png" });
 });
 
-test("a line drawn from a device to a bus puts an interface in the segment; deleting it takes it out", async ({ page }) => {
+test("a line drawn from a device to a bus puts an interface in the segment with its address; deleting it takes it out", async ({ page }) => {
   await openBusView(page);
   const before = await taps(page).count();
   await node(page, "device:hq-rt01").hover();
@@ -60,12 +63,15 @@ test("a line drawn from a device to a bus puts an interface in the segment; dele
   const guest = await settledBox(page, "segment:hq-guest");
   await page.mouse.move(guest.x + guest.width - 20, guest.y + guest.height / 2, { steps: 10 });
   await page.mouse.up();
-  // Asked which interface: the router's, not in the segment yet.
+  // Asked which interface and its address: the router's first, with its address.
   await expect(page.getByTestId("tap-interface")).toHaveValue("wan1");
-  await page.getByTestId("tap-interface").fill("lan1");
+  await expect(page.getByTestId("tap-address")).toHaveValue("203.0.113.10/30");
+  await page.getByTestId("tap-interface").fill("lan2");
+  await page.getByTestId("tap-address").fill("10.0.20.254");
   await page.getByTestId("tap-confirm").click();
   await expect(taps(page)).toHaveCount(before + 1);
-  expect(await yaml(page)).toContain("segments: [ hq-staff, hq-guest ]");
+  await expect(page.getByTestId("tap-addresses").filter({ hasText: /^\.254$/ })).toHaveCount(1);
+  expect(await yaml(page)).toContain("ipv4: 10.0.20.254");
 
   await page.locator(".react-flow__controls-fitview").click();
   await page.locator(".react-flow__edge-tap").last().click({ force: true });

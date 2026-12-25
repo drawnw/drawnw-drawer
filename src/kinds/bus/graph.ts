@@ -1,5 +1,5 @@
 // drawnw → what kind "bus" draws (spec layout/spec.md §4 bus): segments as buses, devices, and a
-// line from each interface to each bus it is in. Everything, before `show` picks. Any document can be
+// line from each interface to each bus it is in with an address in the bus's network. Everything, before `show` picks. Any document can be
 // drawn: what does not fit is left out, not rejected.
 import { type AreaFrame, type Graph, type GraphEdge, type GraphNode, TAP } from "@/shared/drawing";
 import { isObject, items, str } from "@/model/draft";
@@ -93,7 +93,7 @@ export function toBusGraph(doc: unknown): Graph {
       portLabels: {},
       ...(home ? { area: home.label } : {}),
     };
-    // A line from each interface (the first with its id, as for U-2) to each bus it is in.
+    // A line from each interface (the first with its id, as for U-2) to each bus it is in with an address.
     const seen = new Set<string>();
     for (const f of Array.isArray(o.interfaces) ? o.interfaces : []) {
       const iface = isObject(f) ? f : {};
@@ -104,17 +104,19 @@ export function toBusGraph(doc: unknown): Graph {
       for (const sid of joined) {
         const segment = segmentById.get(sid);
         if (!segment) continue;
+        // Only an interface with an address in the segment's network (B-4); only those addresses shown.
+        const v4 = str(iface.ipv4);
+        const v6 = str(iface.ipv6);
+        const addresses = [v4 !== undefined ? ipv4Host(v4, str(segment.value.ipv4)) : undefined, v6 !== undefined ? ipv6Host(v6, str(segment.value.ipv6)) : undefined].filter(
+          (a): a is string => a !== undefined,
+        );
+        if (addresses.length === 0) continue;
         if (!device.ports.includes(fid)) {
           device.ports.push(fid);
           device.portLabels[fid] = str(iface.name) ?? fid;
         }
-        const addresses: string[] = [];
-        const v4 = str(iface.ipv4);
-        const v6 = str(iface.ipv6);
-        if (v4 !== undefined) addresses.push(ipv4Host(v4, str(segment.value.ipv4)));
-        if (v6 !== undefined) addresses.push(ipv6Host(v6, str(segment.value.ipv6)));
         const n = edges.length;
-        edges.push({ key: `tap:${n}`, index: n, type: TAP, source: device.key, sourcePort: fid, target: segment.node.key, ...(addresses.length > 0 ? { addresses } : {}) });
+        edges.push({ key: `tap:${n}`, index: n, type: TAP, source: device.key, sourcePort: fid, target: segment.node.key, addresses });
       }
     }
     return device;

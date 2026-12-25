@@ -1,5 +1,5 @@
-// The host part of an interface's address in its segment, as kind bus writes it on the line to the
-// bus (spec layout/spec.md §4 bus, H-1 to H-3). Pure.
+// Whether an interface's address is in its segment, and its host part there, as kind bus writes it
+// on the line to the bus (spec layout/spec.md §4 bus, B-4, H-1 to H-3). Pure.
 
 /** The 4 octets of an IPv4 address (a prefix length after it is dropped), or undefined. */
 function octets(text: string): number[] | undefined {
@@ -40,15 +40,15 @@ function samePrefix(a: number[], b: number[], bits: number, width: number): bool
 }
 
 /**
- * IPv4 (H-1): the octets left after the first ⌊p / 8⌋, after a `.`. As written (H-3) when the
- * segment has no network, either cannot be read, the address is outside the network, or no octet
- * or every octet would be dropped.
+ * IPv4 (H-1): the octets left after the first ⌊p / 8⌋, after a `.`; as written (H-3) when no octet
+ * or every octet would be dropped. Undefined when the address is not in the network (B-4): the
+ * segment has none, either cannot be read, or their first p bits differ.
  */
-export function ipv4Host(address: string, network: string | undefined): string {
+export function ipv4Host(address: string, network: string | undefined): string | undefined {
   const a = octets(address);
   const n = network !== undefined ? octets(network) : undefined;
   const p = network !== undefined ? prefixOf(network, 32) : undefined;
-  if (!a || !n || p === undefined || !samePrefix(a, n, p, 8)) return address;
+  if (!a || !n || p === undefined || !samePrefix(a, n, p, 8)) return undefined;
   const drop = Math.floor(p / 8);
   if (drop === 0 || drop === 4) return address;
   return `.${a.slice(drop).join(".")}`;
@@ -56,14 +56,14 @@ export function ipv4Host(address: string, network: string | undefined): string {
 
 /**
  * IPv6 (H-2): the groups left after the first ⌊p / 16⌋, each in lower case without leading zeros,
- * less the groups of 0 they start with (one is kept if all are 0), after `::`. As written as for
- * IPv4 (H-3).
+ * less the groups of 0 they start with (one is kept if all are 0), after `::`. As written, or
+ * undefined, as for IPv4.
  */
-export function ipv6Host(address: string, network: string | undefined): string {
+export function ipv6Host(address: string, network: string | undefined): string | undefined {
   const a = groups(address);
   const n = network !== undefined ? groups(network) : undefined;
   const p = network !== undefined ? prefixOf(network, 128) : undefined;
-  if (!a || !n || p === undefined || !samePrefix(a, n, p, 16)) return address;
+  if (!a || !n || p === undefined || !samePrefix(a, n, p, 16)) return undefined;
   const drop = Math.floor(p / 16);
   if (drop === 0 || drop === 8) return address;
   const rest = a.slice(drop);

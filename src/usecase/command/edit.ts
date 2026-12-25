@@ -12,7 +12,9 @@ import { type Collection, isObject, items } from "@/model/draft";
 import { nextInterface } from "@/model/ids";
 import { resolveKey } from "@/model/keys";
 import { addSegment, connect, type EndpointInput, joinSegment, leaveSegment, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
+import { ipv4Host, ipv6Host } from "@/kinds/bus/address";
 import { looseOf, useSession } from "@/store/session";
+import type { Tapping } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { planOf, remoteElk } from "../scene";
 import { renameCells, withCells } from "./cells";
@@ -155,36 +157,58 @@ function dropped(facts: unknown, collection: Collection, index: number): (view: 
   return id === undefined ? (v) => v : (v) => dropFromShow(v, collection, id);
 }
 
+/** The networks of segment `index` in the facts. */
+function networksOf(facts: unknown, index: number): { ipv4?: string; ipv6?: string } {
+  const s = items(facts, "segments")[index];
+  const out: { ipv4?: string; ipv6?: string } = {};
+  for (const k of ["ipv4", "ipv6"] as const) if (isObject(s) && typeof s[k] === "string") out[k] = s[k];
+  return out;
+}
+
+/** Whether `address` is in one of `networks` (spec §4 bus B-4): a line to the bus is drawn for it. */
+export function inNetworks(address: string, networks: { ipv4?: string; ipv6?: string }): boolean {
+  return ipv4Host(address, networks.ipv4) !== undefined || ipv6Host(address, networks.ipv6) !== undefined;
+}
+
 /**
- * The interfaces a line from `device` to `segment` can take (kind bus): those of the device not in the
- * segment yet, and a new one to offer when there are none. Undefined when a line cannot be drawn
- * between the two (not a device and a bus, or one without an id).
+ * What a line from `device` to `segment` can take (kind bus): the device's interfaces not drawn to the
+ * bus yet (not in the segment, or without an address in its networks) with their addresses, a new
+ * interface id to offer, and the segment's networks. Undefined when a line cannot be drawn between
+ * the two (not a device and a bus, or one without an id).
  */
-export function tapChoices(graph: Graph, from: Key, to: Key): { device: Key; segment: Key; interfaces: string[]; fresh: string } | undefined {
+export function tapChoices(graph: Graph, from: Key, to: Key): Tapping | undefined {
   const a = graph.nodes.find((n) => n.key === from);
   const b = graph.nodes.find((n) => n.key === to);
   const [device, segment] = a?.kind === "segment" ? [b, a] : [a, b];
   if (device?.kind !== "device" || segment?.kind !== "segment" || device.id === undefined || segment.id === undefined) return undefined;
   const facts = useWorkspace.getState().facts;
+  const networks = networksOf(facts, segment.index);
   const d = items(facts, "devices")[device.index];
-  const ids: string[] = [];
+  const interfaces: Tapping["interfaces"] = [];
   for (const f of isObject(d) && Array.isArray(d.interfaces) ? d.interfaces : []) {
-    const id = isObject(f) && typeof f.id === "string" ? f.id : undefined;
-    if (id === undefined || ids.includes(id)) continue;
-    const segs = isObject(f) && Array.isArray(f.segments) ? f.segments : [];
-    if (!segs.includes(segment.id)) ids.push(id);
+    if (!isObject(f) || typeof f.id !== "string" || interfaces.some((x) => x.id === f.id)) continue;
+    const address = { ...(typeof f.ipv4 === "string" ? { ipv4: f.ipv4 } : {}), ...(typeof f.ipv6 === "string" ? { ipv6: f.ipv6 } : {}) };
+    const joined = Array.isArray(f.segments) && f.segments.includes(segment.id);
+    const drawn = joined && [address.ipv4, address.ipv6].some((x) => x !== undefined && inNetworks(x, networks));
+    if (!drawn) interfaces.push({ id: f.id, ...address });
   }
-  return { device: device.key, segment: segment.key, interfaces: ids, fresh: nextInterface(facts, device.id) };
+  return { device: device.key, segment: segment.key, interfaces, fresh: nextInterface(facts, device.id), networks };
 }
 
-/** A line from a device to a bus (kind bus): puts `iface` (declared if new) in the segment. Nothing moves. */
-export async function drawTap(elk: Elk, graph: Graph, device: Key, iface: string, segment: Key): Promise<boolean> {
+/**
+ * A line from a device to a bus (kind bus): puts `iface` (declared if new) in the segment and gives it
+ * `address` (`ipv6` if it has a `:`, else `ipv4`; none if empty). Nothing moves. Returns whether the
+ * line is drawn now (the address is in the segment's networks), or false if nothing could be done.
+ */
+export async function drawTap(elk: Elk, graph: Graph, device: Key, iface: string, segment: Key, address = ""): Promise<boolean> {
   const d = graph.nodes.find((n) => n.key === device);
   const s = graph.nodes.find((n) => n.key === segment);
   if (d?.kind !== "device" || s?.kind !== "segment" || s.id === undefined || iface === "") return false;
-  const ops = joinSegment(useWorkspace.getState().facts, d.index, iface, s.id);
+  const facts = useWorkspace.getState().facts;
+  const fields: Record<string, string> = address === "" ? {} : { [address.includes(":") ? "ipv6" : "ipv4"]: address };
+  const ops = joinSegment(facts, d.index, iface, s.id, fields);
   if (ops.length > 0) await inPlace(elk, ops);
-  return true;
+  return address !== "" && inNetworks(address, networksOf(facts, s.index));
 }
 
 /**

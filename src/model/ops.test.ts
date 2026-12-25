@@ -210,6 +210,12 @@ describe("joinSegment / leaveSegment", () => {
     expect(joinSegment(doc, 0, "e0", "g")).toEqual([]);
   });
 
+  it("sets the interface's address with it", () => {
+    expect(after(joinSegment(doc, 0, "e1", "h", { ipv4: "10.0.0.1" }))[0]!.interfaces[1]).toEqual({ id: "e1", ipv4: "10.0.0.1", segments: ["h"] });
+    expect(after(joinSegment(doc, 0, "e0", "g", { ipv6: "2001:db8::1" }))[0]!.interfaces[0]).toEqual({ id: "e0", segments: ["g"], ipv6: "2001:db8::1" });
+    expect(after(joinSegment(doc, 0, "e9", "g", { ipv4: "10.0.0.9" }))[0]!.interfaces[2]).toEqual({ id: "e9", ipv4: "10.0.0.9", segments: ["g"] });
+  });
+
   it("declares an interface the device does not have yet", () => {
     expect(after(joinSegment(doc, 0, "e9", "g"))[0]!.interfaces[2]).toEqual({ id: "e9", segments: ["g"] });
     expect(after(joinSegment(doc, 1, "e0", "g"))[1]).toEqual({ id: "n", interfaces: [{ id: "e0", segments: ["g"] }] });

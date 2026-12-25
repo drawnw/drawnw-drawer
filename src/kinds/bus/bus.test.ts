@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bus } from ".";
 import { ipv4Host, ipv6Host } from "./address";
 
-describe("host parts (spec §4 bus H-1 to H-3)", () => {
+describe("addresses in a network, and their host parts (spec §4 bus B-4, H-1 to H-3)", () => {
   it("drops the octets the network holds whole", () => {
     expect(ipv4Host("10.0.10.1", "10.0.10.0/24")).toBe(".1");
     expect(ipv4Host("10.0.10.1/24", "10.0.10.0/24")).toBe(".1");
@@ -11,11 +11,14 @@ describe("host parts (spec §4 bus H-1 to H-3)", () => {
     expect(ipv4Host("203.0.113.10/30", "203.0.113.8/30")).toBe(".10");
   });
 
-  it("writes the address as written when it cannot be shortened", () => {
-    expect(ipv4Host("10.0.20.1/24", "10.0.10.0/24")).toBe("10.0.20.1/24");
-    expect(ipv4Host("10.0.10.1", undefined)).toBe("10.0.10.1");
-    expect(ipv4Host("10.0.10.300", "10.0.10.0/24")).toBe("10.0.10.300");
-    expect(ipv4Host("10.0.10.1", "10.0.10.0")).toBe("10.0.10.1");
+  it("finds no host part for an address outside the network, or one that cannot be read", () => {
+    expect(ipv4Host("10.0.20.1/24", "10.0.10.0/24")).toBeUndefined();
+    expect(ipv4Host("10.0.10.1", undefined)).toBeUndefined();
+    expect(ipv4Host("10.0.10.300", "10.0.10.0/24")).toBeUndefined();
+    expect(ipv4Host("10.0.10.1", "10.0.10.0")).toBeUndefined();
+  });
+
+  it("writes the address as written when no octet or every octet would be dropped", () => {
     expect(ipv4Host("10.0.10.1", "0.0.0.0/4")).toBe("10.0.10.1");
     expect(ipv4Host("10.0.10.1", "10.0.10.1/32")).toBe("10.0.10.1");
   });
@@ -29,11 +32,11 @@ describe("host parts (spec §4 bus H-1 to H-3)", () => {
     expect(ipv6Host("2001:db8:1::1", "2001:db8::/32")).toBe("::1:0:0:0:0:1");
   });
 
-  it("writes an IPv6 address as written when it cannot be shortened", () => {
-    expect(ipv6Host("2001:db8:20::1", "2001:db8:10::/64")).toBe("2001:db8:20::1");
-    expect(ipv6Host("2001:db8::1::2", "2001:db8::/64")).toBe("2001:db8::1::2");
-    expect(ipv6Host("2001:db8:10::1", undefined)).toBe("2001:db8:10::1");
-    expect(ipv6Host("::ffff:10.0.0.1", "::/64")).toBe("::ffff:10.0.0.1");
+  it("finds no host part for an IPv6 address outside the network, or one that cannot be read", () => {
+    expect(ipv6Host("2001:db8:20::1", "2001:db8:10::/64")).toBeUndefined();
+    expect(ipv6Host("2001:db8::1::2", "2001:db8::/64")).toBeUndefined();
+    expect(ipv6Host("2001:db8:10::1", undefined)).toBeUndefined();
+    expect(ipv6Host("::ffff:10.0.0.1", "::/64")).toBeUndefined();
     expect(ipv6Host("2001:db8:10::1", "2001:db8:10::1/128")).toBe("2001:db8:10::1");
   });
 });
@@ -44,13 +47,14 @@ const FACTS = {
   devices: [
     { id: "hq-rt01", area: "hq-1f", role: "router", interfaces: [{ id: "wan1", ipv4: "203.0.113.10/30" }, { id: "lan1", name: "LAN1", ipv4: "10.0.10.1/24", ipv6: "2001:db8:10::1", segments: ["hq-staff"] }] },
     { id: "hq-floor01", area: "hq-3f", role: "l2switch", interfaces: [{ id: "port1", segments: ["hq-staff", "hq-guest", "nowhere"] }] },
+    { id: "hq-core01", area: "hq-1f", role: "l3switch", interfaces: [{ id: "vlan10", ipv4: "10.0.10.2/24", segments: ["hq-staff"] }, { id: "vlan20", ipv4: "10.0.20.2/24", ipv6: "2001:db8:99::2", segments: ["hq-staff", "hq-guest"] }] },
     { id: "br-rt01", area: "br01", role: "router", interfaces: [{ id: "wan1", ipv4: "198.51.100.20/30" }] },
-    { id: "loose", interfaces: [{ id: "e0", segments: ["hq-guest"] }] },
+    { id: "loose", interfaces: [{ id: "e0", ipv4: "10.0.20.9", segments: ["hq-guest"] }] },
   ],
   links: [{ type: "cable", endpoints: [{ device: "hq-rt01", interface: "lan1" }, { device: "hq-floor01", interface: "port1" }] }],
   segments: [
     { id: "hq-staff", areas: ["hq"], name: "社員用", vlan: 10, ipv4: "10.0.10.0/24", ipv6: "2001:db8:10::/64" },
-    { id: "hq-guest", areas: ["hq"] },
+    { id: "hq-guest", areas: ["hq"], ipv4: "10.0.20.0/24" },
   ],
 };
 
@@ -60,23 +64,26 @@ describe("kind bus", () => {
 
   it("draws segments as buses, with their VLAN and networks", () => {
     expect(node("segment:hq-staff")).toMatchObject({ kind: "segment", label: "社員用", detail: ["VLAN 10", "10.0.10.0/24", "2001:db8:10::/64"] });
-    expect(node("segment:hq-guest")).toMatchObject({ label: "hq-guest", detail: [] });
+    expect(node("segment:hq-guest")).toMatchObject({ label: "hq-guest", detail: ["10.0.20.0/24"] });
   });
 
-  it("gives a device its ports in segments, and the name of its own area", () => {
+  it("gives a device its ports with an address in a segment, and the name of its own area", () => {
     expect(node("device:hq-rt01")).toMatchObject({ ports: ["lan1"], portLabels: { lan1: "LAN1" }, area: "本社 1F" });
-    expect(node("device:hq-floor01")).toMatchObject({ ports: ["port1"], area: "hq-3f" });
+    // In segments, but no address: no port.
+    expect(node("device:hq-floor01")).toMatchObject({ ports: [], area: "hq-3f" });
+    expect(node("device:hq-core01")).toMatchObject({ ports: ["vlan10", "vlan20"] });
     // No area, or one that is not there: none named.
     expect(node("device:br-rt01")).not.toHaveProperty("area");
     expect(node("device:loose")).not.toHaveProperty("area");
   });
 
-  it("draws a line from each interface to each bus it is in, with its host parts; not the links", () => {
+  it("draws a line from an interface to a bus it is in only with an address in its network, showing those; not the links", () => {
     expect(graph.edges.map((e) => [e.source, e.sourcePort, e.target, e.addresses])).toEqual([
       ["device:hq-rt01", "lan1", "segment:hq-staff", [".1", "::1"]],
-      ["device:hq-floor01", "port1", "segment:hq-staff", undefined],
-      ["device:hq-floor01", "port1", "segment:hq-guest", undefined],
-      ["device:loose", "e0", "segment:hq-guest", undefined],
+      ["device:hq-core01", "vlan10", "segment:hq-staff", [".2"]],
+      // In both, with an address in the guest network only; its IPv6 address is in neither.
+      ["device:hq-core01", "vlan20", "segment:hq-guest", [".2"]],
+      ["device:loose", "e0", "segment:hq-guest", [".9"]],
     ]);
     expect(graph.edges.every((e) => e.type === "tap")).toBe(true);
   });
@@ -90,10 +97,11 @@ describe("kind bus", () => {
       ["segment:hq-guest", null],
       ["device:hq-rt01", null],
       ["device:hq-floor01", null],
+      ["device:hq-core01", null],
       ["device:br-rt01", null],
       ["device:loose", null],
     ]);
-    expect(b.items[0]!.span).toEqual(["device:hq-rt01", "device:hq-floor01"]);
+    expect(b.items[0]!.span).toEqual(["device:hq-rt01", "device:hq-core01"]);
     expect(b.items[2]!.area).toBe("area:hq-1f");
     expect(b.areas).toEqual([{ key: "area:hq", id: "hq", parent: null }, { key: "area:hq-1f", id: "hq-1f", parent: "area:hq" }, { key: "area:hq-3f", id: "hq-3f", parent: "area:hq" }]);
   });
@@ -102,7 +110,7 @@ describe("kind bus", () => {
     const { depth } = bus.board(graph);
     expect(depth["device:hq-rt01"]).toBe(0);
     expect(depth["segment:hq-staff"]).toBe(1);
-    expect(depth["device:hq-floor01"]).toBe(2);
+    expect(depth["device:hq-core01"]).toBe(2);
     expect(depth["segment:hq-guest"]).toBe(3);
   });
 });

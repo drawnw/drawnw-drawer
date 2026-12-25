@@ -6,14 +6,19 @@ export type Mode = "edit" | "view";
 export type SidePanel = "properties" | "circuits" | "segments";
 export type CenterView = "diagram" | "yaml";
 
-/** A line drawn from a device to a bus (kind bus), waiting for the interface to put in the segment. */
+/**
+ * A line drawn from a device to a bus (kind bus), waiting for the interface to put in the segment
+ * and its address there.
+ */
 export interface Tapping {
   device: string;
   segment: string;
-  /** The device's interfaces not in the segment yet. */
-  interfaces: string[];
+  /** The device's interfaces not drawn to the bus yet, with their addresses. */
+  interfaces: { id: string; ipv4?: string; ipv6?: string }[];
   /** A new interface id to offer. */
   fresh: string;
+  /** The segment's networks: an address in one of them draws the line. */
+  networks: { ipv4?: string; ipv6?: string };
 }
 
 export interface UiState {

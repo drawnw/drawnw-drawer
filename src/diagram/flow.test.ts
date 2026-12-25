@@ -204,7 +204,7 @@ describe("toFlow, kind bus", () => {
     areas: [{ id: "a", name: "A" }],
     devices: [
       { id: "r", area: "a", interfaces: [{ id: "e0", ipv4: "10.0.0.1", segments: ["s"] }] },
-      { id: "w", interfaces: [{ id: "p1", segments: ["s"] }] },
+      { id: "w", interfaces: [{ id: "p1", ipv4: "10.0.0.20", segments: ["s"] }] },
     ],
     segments: [{ id: "s", areas: ["a"], name: "S", vlan: 10, ipv4: "10.0.0.0/24" }],
   };
@@ -225,7 +225,7 @@ describe("toFlow, kind bus", () => {
   it("draws a line from each port to the bus's middle, with its host addresses; no lanes", () => {
     expect(edges.map((e) => [e.id, e.type, e.source, e.sourceHandle, e.target, e.data?.addresses, e.data?.busY, e.data?.lane])).toEqual([
       ["tap:0", "tap", "device:r", "p:e0", "segment:s", [".1"], 156, undefined],
-      ["tap:1", "tap", "device:w", "p:p1", "segment:s", undefined, 156, undefined],
+      ["tap:1", "tap", "device:w", "p:p1", "segment:s", [".20"], 156, undefined],
     ]);
   });
 });
