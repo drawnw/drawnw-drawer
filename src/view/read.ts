@@ -5,7 +5,7 @@ import { arr, isObject, str } from "@/model/draft";
 import { keyOfRef } from "./cells";
 
 /** The version written in view files (spec drawnw-layout). */
-export const LAYOUT_VERSION = "0.2.0";
+export const LAYOUT_VERSION = "0.2.1";
 
 /** True for a drawnw-layout file: it says so at the top (not by its file name, spec). */
 export function isViewValue(value: unknown): boolean {

@@ -42,7 +42,7 @@ test("writes the opened file as it is while unchanged, under the network's name,
   expect(downloads.map((d) => d.name)).toContain("サンプル社ネットワーク.drawnw.yaml");
   expect(view.name).toBe("サンプル社ネットワーク.サンプル社ネットワーク.drawnw-layout.yaml");
   expect(downloads.find((d) => d.name === "サンプル社ネットワーク.drawnw.yaml")!.text).toBe(readFileSync(REFERENCE, "utf8"));
-  expect(view.text).toContain('drawnwLayout: "0.2.0"');
+  expect(view.text).toContain('drawnwLayout: "0.2.1"');
   expect(view.text).toContain("source: サンプル社ネットワーク.drawnw.yaml");
   expect(view.text).toContain("{ device: hq-rt01, row: ");
 });
@@ -165,7 +165,7 @@ test("the YAML tab shows the file of each view, as it would be written", async (
   await expect(tabs).toHaveCount(3);
   await expect(tabs.nth(2)).toHaveText("サンプル社ネットワーク.新しい図.drawnw-layout.yaml");
   await tabs.nth(2).click();
-  await expect(lines).toContainText('drawnwLayout: "0.2.0"');
+  await expect(lines).toContainText('drawnwLayout: "0.2.1"');
   await expect(lines).toContainText("title: 新しい図");
   await expect(lines).toContainText("device: hq-rt01");
   // Back to the drawnw file.
