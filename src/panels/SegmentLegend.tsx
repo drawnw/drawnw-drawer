@@ -1,5 +1,6 @@
 // The segment legend: checking a segment draws its region in the view shown, by
-// writing it in the view's `show.segments` (spec S-5). Read only when viewing.
+// writing it in the view's `show.segments` (spec S-5); in a bus view, it draws its bus (B-1).
+// Read only when viewing.
 import { Panel } from "@xyflow/react";
 import { useMemo } from "react";
 import { T } from "@/app/text";
@@ -16,9 +17,10 @@ export function SegmentList({ editing }: { editing: boolean }) {
   const segments = useMemo(() => segmentIds(facts), [facts]);
   if (segments.length === 0 || !view) return null;
   const shown = view.show.segments ?? [];
+  const buses = view.kind === "bus";
   return (
     <div data-testid="segment-legend">
-      <div className="pb-1 text-xs font-semibold text-muted-foreground">{T.segments}</div>
+      <div className="pb-1 text-xs font-semibold text-muted-foreground">{buses ? T.buses : T.segments}</div>
       {segments.map((s) => (
         <label key={s.index} className="flex items-center gap-2 py-0.5">
           <input
@@ -28,7 +30,7 @@ export function SegmentList({ editing }: { editing: boolean }) {
             onChange={() => s.id !== undefined && editView(view.id, { show: toggledSegment(view.show, s.id) })}
             data-testid={`legend-${s.id ?? s.index}`}
           />
-          <span className="inline-block size-3 rounded-sm" style={{ background: segmentColor(s.index) }} />
+          {!buses && <span className="inline-block size-3 rounded-sm" style={{ background: segmentColor(s.index) }} />}
           {s.label}
         </label>
       ))}

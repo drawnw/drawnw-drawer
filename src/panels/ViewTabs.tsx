@@ -1,6 +1,6 @@
 // The tabs of the views: one tab per view. Editing, they can also be added,
 // copied, renamed (double click) and removed; viewing, only switched.
-import { Copy, Plus, X } from "lucide-react";
+import { Copy, Plus, Rows3, X } from "lucide-react";
 import { useState } from "react";
 import { T } from "@/app/text";
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,11 @@ export function ViewTabs({ editing }: { editing: boolean }) {
           onClick={() => setActive(v.id)}
           className={cn("flex max-w-48 cursor-pointer items-center gap-1 px-3 py-1.5", v.id === active ? "border-b-2 border-primary font-semibold" : "text-muted-foreground")}
         >
+          {v.kind === "bus" && (
+            <span className="rounded-sm border px-1 text-[0.625rem] leading-4 text-muted-foreground" data-testid={`view-kind-${v.id}`}>
+              {T.busBadge}
+            </span>
+          )}
           <Title id={v.id} title={v.title} editing={editing} />
           {editing && v.id === active && (
             <>
@@ -69,9 +74,14 @@ export function ViewTabs({ editing }: { editing: boolean }) {
         </div>
       ))}
       {editing && (
-        <Button variant="ghost" size="icon" className="size-6" aria-label={T.addView} title={T.addView} onClick={() => addView(T.newViewTitle)} data-testid="view-add">
-          <Plus className="size-4" />
-        </Button>
+        <>
+          <Button variant="ghost" size="icon" className="size-6" aria-label={T.addView} title={T.addView} onClick={() => addView(T.newViewTitle)} data-testid="view-add">
+            <Plus className="size-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="size-6" aria-label={T.addBusView} title={T.addBusView} onClick={() => addView(T.newBusViewTitle, "bus")} data-testid="view-add-bus">
+            <Rows3 className="size-4" />
+          </Button>
+        </>
       )}
     </div>
   );

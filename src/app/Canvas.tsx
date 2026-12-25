@@ -15,6 +15,7 @@ import { edgeTypes, nodeTypes } from "@/diagram/types";
 import { type FlowEdge, type FlowNode, focusOf } from "@/diagram/flow";
 import { SegmentRegions } from "@/diagram/SegmentRegions";
 import { SegmentLegend } from "@/panels/SegmentLegend";
+import { TapDialog } from "@/panels/TapDialog";
 import { draggedPart, readPart } from "@/panels/partList";
 import type { Box } from "@/shared/grid";
 import type { Scene } from "@/shared/scene";
@@ -23,7 +24,7 @@ import { useUiStore } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { cn } from "@/lib/utils";
 import { applyDrop, type Drop, dropPart, planDrop, previewPart } from "@/usecase/command/drag";
-import { deleteShown, drawLine } from "@/usecase/command/edit";
+import { deleteShown, drawLine, tapChoices } from "@/usecase/command/edit";
 import { remoteElk } from "@/usecase/scene";
 import { openChosen } from "./open";
 import { T } from "./text";
@@ -70,6 +71,7 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
   const { screenToFlowPosition, fitView, getInternalNode, getViewport, setCenter } = useReactFlow();
   const facts = useWorkspace((s) => s.facts);
   const view = useSession((s) => s.activeView);
+  const kind = useWorkspace((s) => s.views.find((x) => x.id === view)?.kind);
   // Segment regions are kind diagram's: in a bus view, show.segments names the buses.
   const segments = useWorkspace((s) => {
     const v = s.views.find((x) => x.id === view);
@@ -108,13 +110,21 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
       const from = state.fromNode?.id;
       const to = nodeAt(event);
       if (!from || !to || !scene || view === null) return;
+      // A bus view: a line from a device to a bus puts one of its interfaces in the segment.
+      if (kind === "bus") {
+        if (from === to) return;
+        const choices = tapChoices(scene.graph, from, to);
+        if (choices) useUiStore.getState().setTapping(choices);
+        else useUiStore.getState().setNotice(T.cannotTap);
+        return;
+      }
       // Nothing moves in any view: a line is added to the diagrams as they are.
       // Drawn as a cable; its type is changed in its properties.
       void drawLine(remoteElk, view, scene.graph, from, to, "cable").then(
         (ok) => ok || useUiStore.getState().setNotice(T.cannotConnect),
       );
     },
-    [scene, view],
+    [scene, view, kind],
   );
 
   // While dragging, the dragged node follows the pointer; the drop sets its row and column (and maybe its area).
@@ -279,6 +289,7 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
           </ViewportPortal>
         )}
       </ReactFlow>
+      <TapDialog graph={scene?.graph} />
       {nodes.length === 0 && (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{T.dropHint}</p>
       )}

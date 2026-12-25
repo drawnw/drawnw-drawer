@@ -62,6 +62,11 @@ export interface LinkData extends Record<string, unknown> {
   /** A line to a bus (kind bus): the interface's host addresses, and where the bus's line is (absolute y). */
   addresses?: string[];
   busY?: number;
+  /**
+   * A line to a bus on the other side of its device than its port (a port in buses above and
+   * below): it leaves from the device's other edge, at this y (absolute), in line with the port.
+   */
+  fromY?: number;
 }
 export type FlowEdge = Edge<LinkData>;
 
@@ -238,6 +243,11 @@ export function toFlow(scene: Scene, selected: string | null = null, marks: Mark
   const edges: FlowEdge[] = edgesDrawn.map((e) => {
     if (e.type === TAP) {
       const bus = box(e.target)!;
+      const device = box(e.source)!;
+      const busY = bus.y + bus.height / 2;
+      const side = e.sourcePort !== undefined ? portSides.get(`${e.source}#${e.sourcePort}`) : undefined;
+      const behind = (side === "bottom" && busY < device.y) || (side === "top" && busY > device.y + device.height);
+      const fromY = behind ? (side === "bottom" ? device.y : device.y + device.height) : undefined;
       return {
         id: e.key,
         source: e.source,
@@ -245,7 +255,7 @@ export function toFlow(scene: Scene, selected: string | null = null, marks: Mark
         sourceHandle: e.sourcePort !== undefined ? portHandle(e.sourcePort) : sideHandle(sideTowards(e.source, e.target)),
         targetHandle: sideHandle(sideTowards(e.target, e.source)),
         type: "tap",
-        data: { severity: marks.elements.get(e.key), ...(e.addresses ? { addresses: e.addresses } : {}), busY: bus.y + bus.height / 2 },
+        data: { severity: marks.elements.get(e.key), ...(e.addresses ? { addresses: e.addresses } : {}), busY, ...(fromY !== undefined ? { fromY } : {}) },
         selected: e.key === selected,
       };
     }

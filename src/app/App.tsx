@@ -15,6 +15,7 @@ import { SidePanel } from "@/panels/SidePanel";
 import { ViewTabs } from "@/panels/ViewTabs";
 import { cn } from "@/lib/utils";
 import { useDiagnosticsStore } from "@/store/diagnostics";
+import { useSession } from "@/store/session";
 import { type Mode, useUiStore } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { factsText, filesToSave, newWorkspace } from "@/usecase/command/files";
@@ -131,10 +132,13 @@ function Workspace() {
   const graph = useMemo(() => scene?.graph ?? { areas: [], nodes: [], edges: [] }, [scene]);
   const editing = useUiStore((s) => s.mode === "edit");
   const view = useUiStore((s) => s.view);
+  // Parts are placed in diagrams only: a bus view draws what is joined to its buses.
+  const active = useSession((s) => s.activeView);
+  const bus = useWorkspace((s) => s.views.find((v) => v.id === active)?.kind === "bus");
   return (
     <>
       <div className="flex min-h-0 flex-1">
-        {editing && view === "diagram" && <Parts />}
+        {editing && view === "diagram" && !bus && <Parts />}
         <div className="flex min-w-0 flex-1 flex-col">
           <CenterTabs />
           {/* The diagram stays mounted so its viewport is kept while the YAML tab is open. */}

@@ -58,11 +58,15 @@ function nearlyInLine(sx: number, sy: number, tx: number, ty: number, vertical: 
 export function Tap(props: EdgeProps<FlowEdge>) {
   const { sourceX, sourceY, targetX, targetY, sourcePosition, data, selected } = props;
   const busY = data?.busY ?? targetY;
-  const path = isVertical(sourcePosition) ? `M ${sourceX},${sourceY} L ${sourceX},${busY}` : getStraightPath({ sourceX, sourceY, targetX, targetY })[0];
+  // From the device's other edge when the bus is behind the device: just right of the port's x, so
+  // it is not taken for the line of a port on that edge.
+  const fromY = data?.fromY ?? sourceY;
+  const x = data?.fromY !== undefined ? sourceX + 0.375 * remPx() : sourceX;
+  const path = isVertical(sourcePosition) ? `M ${x},${fromY} L ${x},${busY}` : getStraightPath({ sourceX, sourceY, targetX, targetY })[0];
   const on = selected || data?.focus === "on";
   const stroke = data?.severity ? `var(--diag-${data.severity})` : on ? "var(--ring)" : "var(--edge)";
   const style: React.CSSProperties = { strokeWidth: on ? 3 : 2, stroke, ...(data?.focus === "off" ? { opacity: 0.25 } : {}) };
-  const above = sourceY < busY;
+  const above = fromY < busY;
   return (
     <>
       <BaseEdge path={path} style={style} />
@@ -71,7 +75,7 @@ export function Tap(props: EdgeProps<FlowEdge>) {
           {/* Right of the line, just off the bus: above it for a device above, below for one below. */}
           <div
             className="nodrag nopan pointer-events-none absolute whitespace-nowrap text-[0.625rem] leading-3 text-muted-foreground"
-            style={{ transform: `translate(${sourceX + 4}px, ${above ? busY - 6 : busY + 6}px) translateY(${above ? "-100%" : "0"})` }}
+            style={{ transform: `translate(${x + 4}px, ${above ? busY - 6 : busY + 6}px) translateY(${above ? "-100%" : "0"})` }}
             data-testid="tap-addresses"
           >
             {data.addresses.map((a) => (

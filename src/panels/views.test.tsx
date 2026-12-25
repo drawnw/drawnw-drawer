@@ -39,6 +39,7 @@ describe("ViewTabs", () => {
     expect(count(s, 'role="tab"')).toBe(2);
     expect(s).toMatch(/aria-selected="true"[^>]*data-testid="view-tab-b"/);
     expect(s).toContain('data-testid="view-add"');
+    expect(s).toContain('data-testid="view-add-bus"');
     expect(s).toContain('data-testid="view-duplicate"');
     expect(s).toContain('data-testid="view-delete"');
   });
@@ -49,6 +50,13 @@ describe("ViewTabs", () => {
     expect(s).not.toContain("view-add");
     expect(s).not.toContain("view-duplicate");
     expect(s).not.toContain("view-delete");
+  });
+
+  it("marks a bus view", () => {
+    useWorkspace.getState().reset(facts, null, [view("a"), view("b", { kind: "bus" })]);
+    const s = html(<ViewTabs editing={false} />);
+    expect(s).toContain('data-testid="view-kind-b"');
+    expect(s).not.toContain('data-testid="view-kind-a"');
   });
 
   it("cannot remove the last view", () => {
@@ -78,6 +86,14 @@ describe("SegmentList", () => {
     expect(tag(s, "legend-v20")).toContain('checked=""');
     expect(tag(s, "legend-v10")).not.toContain('checked=""');
     expect(tag(html(<SegmentList editing={false} />), "legend-v10")).toContain('disabled=""');
+  });
+
+  it("chooses the buses in a bus view: no region colours", () => {
+    useWorkspace.getState().reset(facts, null, [view("b", { kind: "bus", show: { segments: ["v10"] } })]);
+    const s = html(<SegmentList editing />);
+    expect(s).toContain("表示するバス");
+    expect(tag(s, "legend-v10")).toContain('checked=""');
+    expect(s).not.toContain("background:");
   });
 });
 

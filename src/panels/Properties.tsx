@@ -1,7 +1,7 @@
 // The properties panel: edits the selected element, or the network when nothing is.
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
-import type { Graph } from "@/shared/drawing";
+import { type Graph, TAP } from "@/shared/drawing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DocOp } from "@/model/docop";
@@ -32,9 +32,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function IdField({ collection, index, value }: { collection: "areas" | "devices" | "clouds"; index: number; value: unknown }) {
+function IdField({ collection, index, value }: { collection: "areas" | "devices" | "clouds" | "segments"; index: number; value: unknown }) {
   const select = useUiStore((s) => s.select);
-  const kind = ({ areas: "area", devices: "device", clouds: "cloud" } as const)[collection];
+  const kind = ({ areas: "area", devices: "device", clouds: "cloud", segments: "segment" } as const)[collection];
   return (
     <TextField
       label="ID"
@@ -206,6 +206,38 @@ function CloudProps({ index, cloud }: { index: number; cloud: Record<string, unk
   );
 }
 
+/** A segment picked out as a bus (kind bus): what it is called and its networks. */
+function SegmentProps({ index, segment }: { index: number; segment: Record<string, unknown> }) {
+  const p = (f: string): Path => ["segments", index, f];
+  return (
+    <Section title="セグメント">
+      <IdField collection="segments" index={index} value={segment.id} />
+      <TextField label="名前 (name)" value={segment.name} onCommit={set(p("name"))} testId="prop-name" />
+      <TextField label="IPv4 (ipv4)" value={segment.ipv4} onCommit={set(p("ipv4"))} />
+      <TextField label="IPv6 (ipv6)" value={segment.ipv6} onCommit={set(p("ipv6"))} />
+      <TextField label="補足 (description)" value={segment.description} onCommit={set(p("description"))} />
+      <p className="text-xs text-muted-foreground">{T.segmentHelp}</p>
+    </Section>
+  );
+}
+
+/** A line from an interface to a bus (kind bus). */
+function TapProps({ device, iface, segment }: { device: string; iface: string; segment: string }) {
+  return (
+    <Section title={T.tapLine}>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm" data-testid="tap-props">
+        <dt className="text-muted-foreground">機器</dt>
+        <dd>{device}</dd>
+        <dt className="text-muted-foreground">IF</dt>
+        <dd>{iface}</dd>
+        <dt className="text-muted-foreground">セグメント</dt>
+        <dd>{segment}</dd>
+      </dl>
+      <p className="text-xs text-muted-foreground">{T.tapLineHelp}</p>
+    </Section>
+  );
+}
+
 function endpointText(ep: unknown): string {
   if (!isObject(ep)) return asText(ep);
   if (ep.unknown === true) return "?（接続先不明）";
@@ -281,7 +313,15 @@ export function Properties({ graph }: { graph: Graph }) {
     const node = graph.nodes.find((n) => n.key === selected);
     const at = resolveKey(value, selected);
     const item = at ? items(value, at.collection)[at.index] : undefined;
-    if (node?.kind === "unknown" || node?.kind === "none") {
+    const tap = graph.edges.find((e) => e.key === selected && e.type === TAP);
+    const labelOf = (key: string) => {
+      const n = graph.nodes.find((x) => x.key === key);
+      return n && "label" in n ? n.label : key;
+    };
+    if (tap) {
+      body = <TapProps device={labelOf(tap.source)} iface={tap.sourcePort ?? ""} segment={labelOf(tap.target)} />;
+      deletable = true;
+    } else if (node?.kind === "unknown" || node?.kind === "none") {
       const [title, mark] = node.kind === "unknown" ? [T.unknownEndpoint, "?"] : [T.noneEndpoint, "×"];
       body = (
         <Section title={`${title} (${mark})`}>
@@ -306,6 +346,7 @@ export function Properties({ graph }: { graph: Graph }) {
         at.collection === "areas" ? <AreaProps index={at.index} area={item} value={value} /> :
         at.collection === "devices" ? <DeviceProps index={at.index} device={item} value={value} /> :
         at.collection === "clouds" ? <CloudProps index={at.index} cloud={item} /> :
+        at.collection === "segments" ? <SegmentProps index={at.index} segment={item} /> :
         <LinkProps index={at.index} link={item} />;
     }
   }
