@@ -54,7 +54,11 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
   let frame: Key | null;
   let looseArea: Drop["looseArea"];
 
-  if (item.kind === "area") {
+  if (scene.board.picking === "bus") {
+    // Kind bus: one frame, and areas are not frames; nothing but the cell changes.
+    if (item.kind !== "device" && item.kind !== "segment") return null;
+    frame = null;
+  } else if (item.kind === "area") {
     if (item.id === undefined || key === UNASSIGNED) return null;
     // Not into itself or a frame inside it (A-1), nor the unassigned frame.
     frame = frameAt(scene.board, scene.coords, pointer, new Set([...framesWithin(scene.board, key), UNASSIGNED]));
@@ -89,7 +93,10 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
     return null;
   }
 
-  const placed = placeAt(scene.board, scene.grid, scene.coords, frame, key, box, point);
+  // A bus is as wide as what it is stretched across: its column is the one under the pointer.
+  const deviceWidth = ITEM_REM.device.width * rem;
+  const [size, at] = item.span ? [{ width: deviceWidth, height: box.height }, { x: pointer.x - deviceWidth / 2, y: point.y }] : [box, point];
+  const placed = placeAt(scene.board, scene.grid, scene.coords, frame, key, size, at);
   const cells = { ...cellsOf(scene, [frame, item.frame]), ...placed.moved, [key]: placed.cell };
   return { ops, cells, ...(looseArea ? { looseArea } : {}), frame, marker: placed.marker, ghost: placed.ghost };
 }

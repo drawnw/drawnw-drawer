@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { T } from "@/app/text";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui";
-import type { AreaNode, CloudNode, DeviceNode, MissingNode, NoneNode, UnknownNode } from "./flow";
+import type { AreaNode, CloudNode, DeviceNode, MissingNode, NoneNode, SegmentNode, UnknownNode } from "./flow";
 import { GRIP, portHandle, type Side, sideHandle } from "./flow";
 import { CloudShape, DeviceIcon } from "./icons";
 
@@ -89,11 +89,17 @@ export function AreaFrame({ data, selected }: NodeProps<AreaNode>) {
  * The device body and its port names. Shared with the size probe (SizeProbe.tsx), which measures
  * a device before the layout; so everything here is sized by the text (rem / em), not set.
  */
-export function DeviceBody({ role, label }: { role?: string; label: string }) {
+export function DeviceBody({ role, label, area }: { role?: string; label: string; area?: string }) {
   return (
     <>
       <DeviceIcon role={role} />
       <div className="whitespace-nowrap text-xs text-[var(--node-text)]">{label}</div>
+      {/* Kind bus: its area, as areas are not frames there. */}
+      {area !== undefined && (
+        <div className="-mt-1 whitespace-nowrap text-[0.625rem] leading-none text-muted-foreground" data-testid="device-area">
+          {area}
+        </div>
+      )}
     </>
   );
 }
@@ -156,7 +162,7 @@ export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
   return (
     <div className={cn("relative h-full w-full rounded-lg", selected && "ring-2 ring-ring")}>
       <div className={cn("absolute inset-0", BODY_CLASS)}>
-        <DeviceBody role={data.role} label={data.label} />
+        <DeviceBody role={data.role} label={data.label} area={data.area} />
       </div>
       {SIDES.map((side) => {
         const ports = data.ports.filter((p) => p.side === side);
@@ -178,6 +184,38 @@ export function Device({ id, data, selected }: NodeProps<DeviceNode>) {
           </div>
         );
       })}
+      <Grip />
+    </div>
+  );
+}
+
+/**
+ * The head of a bus: its name, then its VLAN and networks. Shared with the size probe, which
+ * measures it: the bus's own size is that of its head, and its line is stretched after it.
+ */
+export function BusHead({ label, detail }: { label: string; detail: string[] }) {
+  return (
+    <div className="flex items-baseline gap-2 whitespace-nowrap pr-2 text-xs text-[var(--node-text)]">
+      <span className="font-semibold">{label}</span>
+      {detail.map((d) => (
+        <span key={d} className="text-[0.625rem] text-muted-foreground">
+          {d}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** A bus: its head, then its line, in the middle of its height (lines to it end there, flow.ts busY). */
+export const BUS_CLASS = "flex h-8 items-center";
+
+export function Segment({ id, data, selected }: NodeProps<SegmentNode>) {
+  useHandles(id, "");
+  return (
+    <div className={cn("relative h-full w-full rounded-sm", BUS_CLASS, selected && "ring-2 ring-ring")} data-testid={`bus-${id}`}>
+      <BusHead label={data.label} detail={data.detail} />
+      <div className="h-1 min-w-4 flex-1 rounded-full bg-[var(--edge)]" />
+      <SideHandles />
       <Grip />
     </div>
   );

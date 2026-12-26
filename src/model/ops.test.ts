@@ -8,6 +8,8 @@ import {
   addDevice,
   addArea,
   connect,
+  joinSegment,
+  leaveSegment,
   reconnect,
   removeItem,
   renameId,
@@ -191,5 +193,38 @@ describe("renameInterface", () => {
       devices: [{ id: "a", interfaces: [{ id: "ge0" }] }, { id: "b", interfaces: [{ id: "e0" }] }],
       links: [{ endpoints: [{ device: "a", interface: "ge0" }, { device: "b", interface: "e0" }] }],
     });
+  });
+});
+
+describe("joinSegment / leaveSegment", () => {
+  const doc = {
+    devices: [{ id: "d", interfaces: [{ id: "e0", segments: ["g"] }, { id: "e1" }] }, { id: "n" }],
+    segments: [{ id: "g", areas: ["s"] }, { id: "h", areas: ["s"] }],
+  };
+  type Doc = { devices: { interfaces: unknown[] }[] };
+  const after = (ops: ReturnType<typeof joinSegment>) => (applyOps(doc, ops) as Doc).devices;
+
+  it("adds a segment to an interface's segments, making the list if it has none", () => {
+    expect(after(joinSegment(doc, 0, "e0", "h"))[0]!.interfaces[0]).toEqual({ id: "e0", segments: ["g", "h"] });
+    expect(after(joinSegment(doc, 0, "e1", "h"))[0]!.interfaces[1]).toEqual({ id: "e1", segments: ["h"] });
+    expect(joinSegment(doc, 0, "e0", "g")).toEqual([]);
+  });
+
+  it("sets the interface's address with it", () => {
+    expect(after(joinSegment(doc, 0, "e1", "h", { ipv4: "10.0.0.1" }))[0]!.interfaces[1]).toEqual({ id: "e1", ipv4: "10.0.0.1", segments: ["h"] });
+    expect(after(joinSegment(doc, 0, "e0", "g", { ipv6: "2001:db8::1" }))[0]!.interfaces[0]).toEqual({ id: "e0", segments: ["g"], ipv6: "2001:db8::1" });
+    expect(after(joinSegment(doc, 0, "e9", "g", { ipv4: "10.0.0.9" }))[0]!.interfaces[2]).toEqual({ id: "e9", ipv4: "10.0.0.9", segments: ["g"] });
+  });
+
+  it("declares an interface the device does not have yet", () => {
+    expect(after(joinSegment(doc, 0, "e9", "g"))[0]!.interfaces[2]).toEqual({ id: "e9", segments: ["g"] });
+    expect(after(joinSegment(doc, 1, "e0", "g"))[1]).toEqual({ id: "n", interfaces: [{ id: "e0", segments: ["g"] }] });
+  });
+
+  it("takes a segment out of an interface's segments; a list left empty goes", () => {
+    const joined = applyOps(doc, joinSegment(doc, 0, "e0", "h"));
+    expect((applyOps(joined, leaveSegment(joined, 0, "e0", "g")) as Doc).devices[0]!.interfaces[0]).toEqual({ id: "e0", segments: ["h"] });
+    expect(after(leaveSegment(doc, 0, "e0", "g"))[0]!.interfaces[0]).toEqual({ id: "e0" });
+    expect(leaveSegment(doc, 0, "e1", "g")).toEqual([]);
   });
 });

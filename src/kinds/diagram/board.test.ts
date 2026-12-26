@@ -69,9 +69,10 @@ describe("kind diagram: the board", () => {
 });
 
 describe("kinds", () => {
-  it("knows diagram only", () => {
+  it("knows diagram and bus", () => {
     expect(kindOf("diagram")).toBeDefined();
-    expect(kindOf("bus")).toBeUndefined();
+    expect(kindOf("bus")).toBeDefined();
+    expect(kindOf("rack")).toBeUndefined();
     expect(kindOf("toString")).toBeUndefined();
   });
 });

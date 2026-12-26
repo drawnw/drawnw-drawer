@@ -5,7 +5,7 @@ import { isViewValue, newView, readView } from "./read";
 import { writeView } from "./write";
 
 // The example of spec layout/reference.md.
-const EXAMPLE = `drawnwLayout: "0.1.0"
+const EXAMPLE = `drawnwLayout: "0.2.1"
 source: network.drawnw.yaml
 kind: diagram
 title: 本社 物理構成図
@@ -43,7 +43,7 @@ describe("reading a view", () => {
 
   it("reads the items, the show and the cells by key", () => {
     const view = readView(parse(EXAMPLE), "v1");
-    expect(view).toMatchObject({ id: "v1", drawnwLayout: "0.1.0", source: "network.drawnw.yaml", kind: "diagram", title: "本社 物理構成図" });
+    expect(view).toMatchObject({ id: "v1", drawnwLayout: "0.2.1", source: "network.drawnw.yaml", kind: "diagram", title: "本社 物理構成図" });
     expect(view.show).toEqual({ include: { areas: ["hq"] }, exclude: { roles: ["client"] }, segments: ["hq-staff"], links: ["cable", "carrier"] });
     expect(view.cells.map((c) => [c.key, c.cell.row, c.cell.column])).toEqual([
       ["area:hq", 0, 0],
@@ -96,16 +96,50 @@ describe("writing a view", () => {
 
   it("leaves out an empty show, no layout, and cells it cannot name", () => {
     const view = { ...newView("v", "network.drawnw.yaml", "空の図"), cells: [{ key: "device@3", cell: { row: 0, column: 0 } }] };
-    expect(writeView(view, {})).toBe('drawnwLayout: "0.1.0"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
+    expect(writeView(view, {})).toBe('drawnwLayout: "0.2.1"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
+  });
+});
+
+// The bus example of spec layout/reference.md.
+const BUS = `drawnwLayout: "0.2.1"
+source: network.drawnw.yaml
+kind: bus
+title: 本社 BUS図
+show:
+  segments: [ hq-staff, hq-guest ]
+
+layout:
+  - { device: hq-rt01, row: 0, column: 0 }
+  - { segment: hq-staff, row: 1, column: 0 }
+  - { device: hq-core01, row: 2, column: 0 }
+  - { segment: hq-guest, row: 3, column: 0 }
+`;
+
+describe("a bus view", () => {
+  it("reads segments by key and writes the spec's example back as it was", () => {
+    const view = readView(parse(BUS), "b");
+    expect(view.kind).toBe("bus");
+    expect(view.cells.map((c) => c.key)).toEqual(["device:hq-rt01", "segment:hq-staff", "device:hq-core01", "segment:hq-guest"]);
+    expect(writeView(view, {})).toBe(BUS);
+  });
+
+  it("writes the version the drawer writes, whatever the file had", () => {
+    const view = readView(parse(BUS.replace('"0.2.1"', '"0.2.0"')), "b");
+    expect(writeView(view, {})).toBe(BUS);
+  });
+
+  it("makes a new view of a kind, with what it shows", () => {
+    expect(newView("v", "n.yaml", "B", "bus", { segments: ["s"] })).toMatchObject({ kind: "bus", show: { segments: ["s"] }, cells: [] });
   });
 });
 
 describe("cells and keys", () => {
-  it("names areas, devices and clouds by id", () => {
+  it("names areas, devices, clouds and segments by id", () => {
     for (const [ref, key] of [
       [{ area: "hq" }, "area:hq"],
       [{ device: "r:1" }, "device:r:1"],
       [{ cloud: "inet" }, "cloud:inet"],
+      [{ segment: "hq-staff" }, "segment:hq-staff"],
     ] as const) {
       expect(keyOfRef(ref)).toBe(key);
       expect(refOfKey(key, {})).toEqual(ref);

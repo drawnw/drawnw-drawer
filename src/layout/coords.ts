@@ -39,18 +39,28 @@ export async function toCoords(elk: Elk, input: ToCoords): Promise<Coords> {
     // Rows without items are closed up.
     const rows = [...new Set(members.map((m) => grid[m.key]!.row))].sort((a, b) => a - b);
     // Each column is as wide as the widest in it (a column without items, as a device), and its
-    // items are centred on it: a wide item widens its own column only.
+    // items are centred on it: a wide item widens its own column only. An item stretched across
+    // others (a bus) widens none: it starts at its column's left edge, and is stretched below.
     const widthOf = new Map<number, number>();
     for (const m of members) {
+      if (m.span) continue;
       const c = grid[m.key]!.column;
       widthOf.set(c, Math.max(widthOf.get(c) ?? 0, itemSize(m.key, m.kind).width));
     }
-    const lastColumn = Math.max(-1, ...widthOf.keys());
+    const lastColumn = Math.max(-1, ...members.map((m) => grid[m.key]!.column));
+    const columnWidth = (c: number) => widthOf.get(c) ?? ITEM_REM.device.width * rem;
     const columnLeft: number[] = [];
     for (let c = 0, x = 0; c <= lastColumn; c++) {
       columnLeft.push(x);
-      x += (widthOf.get(c) ?? ITEM_REM.device.width * rem) + ITEM_SPACING_REM * rem;
+      x += columnWidth(c) + ITEM_SPACING_REM * rem;
     }
+    /** Where each item is given to ELK, which keeps it. */
+    const givenX = (key: Key, kind: keyof typeof ITEM_REM) => {
+      const cell = grid[key]!;
+      const size = itemSize(key, kind);
+      const item = members.find((m) => m.key === key);
+      return item?.span ? columnLeft[cell.column]! : columnLeft[cell.column]! + (columnWidth(cell.column) - size.width) / 2;
+    };
     const graph: ElkNode = {
       id: "frame",
       layoutOptions: {
@@ -71,7 +81,7 @@ export async function toCoords(elk: Elk, input: ToCoords): Promise<Coords> {
         return {
           id: m.key,
           ...size,
-          x: columnLeft[cell.column]! + (widthOf.get(cell.column)! - size.width) / 2,
+          x: givenX(m.key, m.kind),
           y: row * 100_000,
           layoutOptions: { "elk.partitioning.partition": String(row) },
         };
@@ -80,6 +90,18 @@ export async function toCoords(elk: Elk, input: ToCoords): Promise<Coords> {
     const out = members.length > 0 ? await elk.layout(graph) : { width: 0, height: 0, children: [] };
     const placed: Coords = {};
     for (const c of out.children ?? []) placed[c.id] = { x: c.x ?? 0, y: c.y ?? 0, width: c.width ?? 0, height: c.height ?? 0 };
+    // An item stretched across others (spec §4 bus): its line covers its own cell and the cells of
+    // those in this frame, from the left edge of the leftmost column to the right edge of the
+    // rightmost; its head (its size as measured) is left of the line.
+    for (const m of members) {
+      const box = placed[m.key];
+      if (!m.span || !box) continue;
+      const columns = [m.key, ...m.span.filter((k) => members.some((o) => o.key === k))].map((k) => grid[k]!.column);
+      const start = Math.min(...columns.map((c) => columnLeft[c]!));
+      const end = Math.max(...columns.map((c) => columnLeft[c]! + columnWidth(c)));
+      const shift = box.x - givenX(m.key, m.kind);
+      placed[m.key] = { ...box, x: start - box.width + shift, width: box.width + end - start };
+    }
     inside.set(frame, placed);
     if (!top) {
       // An empty frame still needs room to be seen and to drop things into.

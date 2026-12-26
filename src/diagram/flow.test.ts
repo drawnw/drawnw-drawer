@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 // The input is made by the diagram kind, as usecase/scene makes it.
 // eslint-disable-next-line no-restricted-imports
+import { bus } from "@/kinds/bus";
+// eslint-disable-next-line no-restricted-imports
 import { diagram } from "@/kinds/diagram";
 import type { Box } from "@/shared/grid";
 import type { Scene } from "@/shared/scene";
 import { focusOf, laneOf, toFlow } from "./flow";
 
 /** A scene of `doc` with boxes given relative to their frames (as React Flow has them). */
-function sceneOf(doc: unknown, relative: Map<string, Box>): Scene {
-  const graph = diagram.graph(doc, { keys: [], areas: {} });
-  const board = diagram.board(graph);
+function sceneOf(doc: unknown, relative: Map<string, Box>, kind = diagram): Scene {
+  const graph = kind.graph(doc, { keys: [], areas: {} });
+  const board = kind.board(graph);
   const frameOf = new Map<string, string | null>([...board.frames.map((f) => [f.key, f.parent] as const), ...board.items.map((i) => [i.key, i.frame] as const)]);
   const abs = (key: string): Box | undefined => {
     const b = relative.get(key);
@@ -194,5 +196,36 @@ describe("focusOf", () => {
   it("picks out nothing for nothing, or for what has no lines", () => {
     expect(focusOf(edges, null)).toBeNull();
     expect(focusOf(edges, "area:x")).toBeNull();
+  });
+});
+
+describe("toFlow, kind bus", () => {
+  const doc = {
+    areas: [{ id: "a", name: "A" }],
+    devices: [
+      { id: "r", area: "a", interfaces: [{ id: "e0", ipv4: "10.0.0.1", segments: ["s"] }] },
+      { id: "w", interfaces: [{ id: "p1", ipv4: "10.0.0.20", segments: ["s"] }] },
+    ],
+    segments: [{ id: "s", areas: ["a"], name: "S", vlan: 10, ipv4: "10.0.0.0/24" }],
+  };
+  const pos = new Map([
+    ["device:r", { x: 100, y: 0, width: 96, height: 84 }],
+    ["segment:s", { x: 0, y: 140, width: 400, height: 32 }],
+    ["device:w", { x: 260, y: 230, width: 96, height: 84 }],
+  ]);
+  const { nodes, edges } = toFlow(sceneOf(doc, pos, bus));
+
+  it("draws the bus with its head, and a device with its area", () => {
+    expect(nodes.find((n) => n.id === "segment:s")).toMatchObject({ type: "segment", data: { label: "S", detail: ["VLAN 10", "10.0.0.0/24"] }, width: 400 });
+    expect(nodes.find((n) => n.id === "device:r")!.data).toMatchObject({ area: "A", ports: [{ name: "e0", side: "bottom" }] });
+    expect(nodes.find((n) => n.id === "device:w")!.data).not.toHaveProperty("area");
+    expect(nodes.find((n) => n.id === "device:w")!.data).toMatchObject({ ports: [{ name: "p1", side: "top" }] });
+  });
+
+  it("draws a line from each port to the bus's middle, with its host addresses; no lanes", () => {
+    expect(edges.map((e) => [e.id, e.type, e.source, e.sourceHandle, e.target, e.data?.addresses, e.data?.busY, e.data?.lane])).toEqual([
+      ["tap:0", "tap", "device:r", "p:e0", "segment:s", [".1"], 156, undefined],
+      ["tap:1", "tap", "device:w", "p:p1", "segment:s", [".20"], 156, undefined],
+    ]);
   });
 });

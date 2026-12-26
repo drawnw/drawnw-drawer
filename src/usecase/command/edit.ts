@@ -2,20 +2,23 @@
 // things: before lines change, the frames arranged automatically in every view get
 // the cells they have now, in the same step.
 import type { Key } from "@/shared/board";
-import type { Graph, GraphNode } from "@/shared/drawing";
+import { type Graph, type GraphNode, TAP } from "@/shared/drawing";
 import type { Grid } from "@/shared/grid";
 import type { View } from "@/shared/view";
 import { isPlaceholder } from "@/kinds/diagram/graph";
 import type { Elk } from "@/layout/frames";
 import type { DocOp } from "@/model/docop";
-import type { Collection } from "@/model/draft";
+import { type Collection, isObject, items } from "@/model/draft";
 import { nextInterface } from "@/model/ids";
 import { resolveKey } from "@/model/keys";
-import { connect, type EndpointInput, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
+import { addSegment, connect, type EndpointInput, joinSegment, leaveSegment, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
+import { ipv4Host, ipv6Host } from "@/kinds/bus/address";
 import { looseOf, useSession } from "@/store/session";
+import type { Tapping } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { planOf, remoteElk } from "../scene";
 import { renameCells, withCells } from "./cells";
+import { dropFromShow, renameInShow } from "./show";
 
 /**
  * The cells of the frames arranged automatically in every view, as they are now: written before a
@@ -34,15 +37,15 @@ async function frozen(elk: Elk, facts: unknown, views: readonly View[]): Promise
   return out;
 }
 
-/** Applies `ops` to the facts with nothing moving in any view: one step. */
-async function inPlace(elk: Elk, ops: readonly DocOp[]): Promise<void> {
+/** Applies `ops` to the facts with nothing moving in any view (each view also changed by `also`): one step. */
+async function inPlace(elk: Elk, ops: readonly DocOp[], also: (view: View) => View = (v) => v): Promise<void> {
   const { facts, views } = useWorkspace.getState();
   const grids = await frozen(elk, facts, views);
   const session = useSession.getState();
   for (const [view, grid] of grids) {
     for (const [key, cell] of Object.entries(grid)) if (key.startsWith("loose:")) session.placeLoose(view, key, looseOf(session, view).areas[key], cell);
   }
-  useWorkspace.getState().change(ops, (vs) => vs.map((v) => withCells(v, grids.get(v.id) ?? {})));
+  useWorkspace.getState().change(ops, (vs) => vs.map((v) => also(withCells(v, grids.get(v.id) ?? {}))));
 }
 
 /**
@@ -67,6 +70,7 @@ function endOf(node: GraphNode): End | null {
     case "none":
       return { none: true };
     case "missing":
+    case "segment":
       return null;
   }
 }
@@ -113,9 +117,20 @@ export async function deleteShown(graph: Graph, key: Key): Promise<void> {
   if (view !== null) await deleteElement(remoteElk, view, graph, key);
 }
 
-/** Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. */
+/**
+ * Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. Deleting a line
+ * to a bus (kind bus) takes its interface out of the segment.
+ */
 export async function deleteElement(elk: Elk, view: string, graph: Graph, key: Key): Promise<void> {
   const facts = useWorkspace.getState().facts;
+  const tap = graph.edges.find((e) => e.key === key && e.type === TAP);
+  if (tap) {
+    const device = graph.nodes.find((n) => n.key === tap.source);
+    const segment = graph.nodes.find((n) => n.key === tap.target);
+    if (device?.kind !== "device" || segment?.kind !== "segment" || segment.id === undefined || tap.sourcePort === undefined) return;
+    await inPlace(elk, leaveSegment(facts, device.index, tap.sourcePort, segment.id));
+    return;
+  }
   const node = graph.nodes.find((n) => n.key === key);
   if (isPlaceholder(node) || node?.kind === "missing") {
     if (node.link < 0) useSession.getState().removeLoose(view, [key]);
@@ -124,29 +139,117 @@ export async function deleteElement(elk: Elk, view: string, graph: Graph, key: K
   }
   const at = resolveKey(facts, key);
   if (!at) return;
-  await inPlace(elk, at.collection === "links" ? removeLink(facts, at.index) : removeItem(facts, at.collection, at.index));
+  if (at.collection === "links") return inPlace(elk, removeLink(facts, at.index));
+  await inPlace(elk, removeItem(facts, at.collection, at.index), dropped(facts, at.collection, at.index));
 }
 
-const KIND: Partial<Record<Collection, string>> = { areas: "area", devices: "device", clouds: "cloud" };
+/** An element's id, if no other element of its collection has it (else references cannot be told apart). */
+function uniqueId(facts: unknown, collection: Collection, index: number): string | undefined {
+  const all = items(facts, collection);
+  const it = all[index];
+  const id = isObject(it) && typeof it.id === "string" ? it.id : undefined;
+  return id !== undefined && all.filter((x) => isObject(x) && x.id === id).length === 1 ? id : undefined;
+}
+
+/** What deleting an element does to a view: its id leaves the view's `show`. */
+function dropped(facts: unknown, collection: Collection, index: number): (view: View) => View {
+  const id = uniqueId(facts, collection, index);
+  return id === undefined ? (v) => v : (v) => dropFromShow(v, collection, id);
+}
+
+/** The networks of segment `index` in the facts. */
+function networksOf(facts: unknown, index: number): { ipv4?: string; ipv6?: string } {
+  const s = items(facts, "segments")[index];
+  const out: { ipv4?: string; ipv6?: string } = {};
+  for (const k of ["ipv4", "ipv6"] as const) if (isObject(s) && typeof s[k] === "string") out[k] = s[k];
+  return out;
+}
+
+/** Whether `address` is in one of `networks` (spec §4 bus B-4): a line to the bus is drawn for it. */
+export function inNetworks(address: string, networks: { ipv4?: string; ipv6?: string }): boolean {
+  return ipv4Host(address, networks.ipv4) !== undefined || ipv6Host(address, networks.ipv6) !== undefined;
+}
 
 /**
- * Changes an element's id: its references in the facts, and its cells in every view
- * open. A "?" / "×" at one of a device's interfaces is named by the device: its cells follow too.
+ * What a line from `device` to `segment` can take (kind bus): the device's interfaces not drawn to the
+ * bus yet (not in the segment, or without an address in its networks) with their addresses, a new
+ * interface id to offer, and the segment's networks. Undefined when a line cannot be drawn between
+ * the two (not a device and a bus, or one without an id).
+ */
+export function tapChoices(graph: Graph, from: Key, to: Key): Tapping | undefined {
+  const a = graph.nodes.find((n) => n.key === from);
+  const b = graph.nodes.find((n) => n.key === to);
+  const [device, segment] = a?.kind === "segment" ? [b, a] : [a, b];
+  if (device?.kind !== "device" || segment?.kind !== "segment" || device.id === undefined || segment.id === undefined) return undefined;
+  const facts = useWorkspace.getState().facts;
+  const networks = networksOf(facts, segment.index);
+  const d = items(facts, "devices")[device.index];
+  const interfaces: Tapping["interfaces"] = [];
+  for (const f of isObject(d) && Array.isArray(d.interfaces) ? d.interfaces : []) {
+    if (!isObject(f) || typeof f.id !== "string" || interfaces.some((x) => x.id === f.id)) continue;
+    const address = { ...(typeof f.ipv4 === "string" ? { ipv4: f.ipv4 } : {}), ...(typeof f.ipv6 === "string" ? { ipv6: f.ipv6 } : {}) };
+    const joined = Array.isArray(f.segments) && f.segments.includes(segment.id);
+    const drawn = joined && [address.ipv4, address.ipv6].some((x) => x !== undefined && inNetworks(x, networks));
+    if (!drawn) interfaces.push({ id: f.id, ...address });
+  }
+  return { device: device.key, segment: segment.key, interfaces, fresh: nextInterface(facts, device.id), networks };
+}
+
+/**
+ * A line from a device to a bus (kind bus): puts `iface` (declared if new) in the segment and gives it
+ * `address` (`ipv6` if it has a `:`, else `ipv4`; none if empty). Nothing moves. Returns whether the
+ * line is drawn now (the address is in the segment's networks), or false if nothing could be done.
+ */
+export async function drawTap(elk: Elk, graph: Graph, device: Key, iface: string, segment: Key, address = ""): Promise<boolean> {
+  const d = graph.nodes.find((n) => n.key === device);
+  const s = graph.nodes.find((n) => n.key === segment);
+  if (d?.kind !== "device" || s?.kind !== "segment" || s.id === undefined || iface === "") return false;
+  const facts = useWorkspace.getState().facts;
+  const fields: Record<string, string> = address === "" ? {} : { [address.includes(":") ? "ipv6" : "ipv4"]: address };
+  const ops = joinSegment(facts, d.index, iface, s.id, fields);
+  if (ops.length > 0) await inPlace(elk, ops);
+  return address !== "" && inNetworks(address, networksOf(facts, s.index));
+}
+
+/**
+ * A new segment (from the panels), in `areas`: it is added to what every bus view draws (not to the
+ * regions of diagram views). Returns its id.
+ */
+export function newSegment(areas: string[]): string {
+  const added = addSegment(useWorkspace.getState().facts, areas);
+  useWorkspace.getState().change(added.ops, (vs) =>
+    vs.map((v) => (v.kind === "bus" ? { ...v, show: { ...v.show, segments: [...(v.show.segments ?? []), added.id] } } : v)),
+  );
+  return added.id;
+}
+
+/** Deletes an element from the panels (a segment, a circuit): the facts, and its id in every view's `show`. */
+export function deleteItem(collection: Collection, index: number): void {
+  const { facts } = useWorkspace.getState();
+  const also = dropped(facts, collection, index);
+  useWorkspace.getState().change(removeItem(facts, collection, index), (vs) => vs.map(also));
+}
+
+const KIND: Partial<Record<Collection, string>> = { areas: "area", devices: "device", clouds: "cloud", segments: "segment" };
+
+/**
+ * Changes an element's id: its references in the facts, and in every view open its cells and the
+ * ids in its `show`. A "?" / "×" at one of a device's interfaces is named by the device: its cells
+ * follow too.
  */
 export function renameElement(collection: Collection, index: number, newId: string): void {
   const { facts } = useWorkspace.getState();
   const ops = renameId(facts, collection, index, newId);
+  const oldId = uniqueId(facts, collection, index);
+  if (oldId === undefined || oldId === newId) return useWorkspace.getState().change(ops);
   const kind = KIND[collection];
-  const it = (facts as Record<string, unknown[]>)[collection]?.[index] as { id?: unknown } | undefined;
-  const oldId = typeof it?.id === "string" ? it.id : undefined;
-  const unique = oldId !== undefined && ((facts as Record<string, unknown[]>)[collection] ?? []).filter((x) => (x as { id?: unknown })?.id === oldId).length === 1;
-  if (!kind || oldId === undefined || oldId === newId || !unique) return useWorkspace.getState().change(ops);
   const rename = (key: Key) => {
     if (key === `${kind}:${oldId}`) return `${kind}:${newId}`;
     for (const end of ["unknown", "none"]) if (kind === "device" && key.startsWith(`${end}:${oldId}/`)) return `${end}:${newId}/${key.slice(end.length + oldId.length + 2)}`;
     return key;
   };
-  useWorkspace.getState().change(ops, (vs) => vs.map((v) => renameCells(v, rename)));
+  const view = (v: View) => renameInShow(kind === undefined ? v : renameCells(v, rename), collection, oldId, newId);
+  useWorkspace.getState().change(ops, (vs) => vs.map(view));
 }
 
 /** Changes an interface's id: the links' ends, and the cells of the "?" / "×" at it. */

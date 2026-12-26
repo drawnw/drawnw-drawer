@@ -90,11 +90,12 @@ const EMPTY_COLUMN = 6 * 16;
 export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | null, key: Key, size: { width: number; height: number }, point: Point): Placement {
   const members = board.items
     .filter((i) => i.frame === frame && i.key !== key && grid[i.key] !== undefined && coords[i.key] !== undefined)
-    .map((i) => ({ key: i.key, cell: grid[i.key]!, box: coords[i.key]! }));
+    .map((i) => ({ key: i.key, cell: grid[i.key]!, box: coords[i.key]!, span: i.span !== undefined }));
 
   // Moved within its frame, where it is now counts for its row: alone on a row, it can still be
   // moved along it (not taken for a new row).
-  const self = board.items.find((i) => i.key === key)?.frame === frame && grid[key] && coords[key] ? [{ key, cell: grid[key]!, box: coords[key]! }] : [];
+  const own = board.items.find((i) => i.key === key);
+  const self = own?.frame === frame && grid[key] && coords[key] ? [{ key, cell: grid[key]!, box: coords[key]!, span: own.span !== undefined }] : [];
   const banded = [...members, ...self];
   // Rows as drawn: the band from the top of the highest member to the bottom of the lowest.
   const rows = [...new Set(banded.map((m) => m.cell.row))].sort((a, b) => a - b);
@@ -125,8 +126,10 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
 
   // Columns as drawn (as layout/coords.ts lays them out): each as wide as the widest in it, a
   // column without items as wide as a device, a gap apart; items are centred on their column.
+  // A bus, stretched across others, tells nothing of its column.
   const columns = new Map<number, { centre: number; width: number }>();
   for (const m of banded) {
+    if (m.span) continue;
     const c = columns.get(m.cell.column);
     if (!c || m.box.width > c.width) columns.set(m.cell.column, { centre: m.box.x + m.box.width / 2, width: m.box.width });
   }
@@ -148,7 +151,8 @@ export function placeAt(board: Board, grid: Grid, coords: Coords, frame: Key | n
   let near = 0;
   while (near <= last && middleX > left(near) + widthOf(near) + COLUMN_GAP / 2) near++;
   // Its centre right of everything in the frame: a new column at the end.
-  const end = members.length > 0 && middleX > Math.max(...members.map((m) => m.box.x + m.box.width));
+  const sized = members.filter((m) => !m.span);
+  const end = sized.length > 0 && middleX > Math.max(...sized.map((m) => m.box.x + m.box.width));
   const column = end ? Math.max(near, last + 1) : Math.min(near, last + 1);
 
   const onRow = members.filter((m) => (moved[m.key] ?? m.cell).row === row);

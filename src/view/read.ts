@@ -4,8 +4,8 @@ import type { Filter, LinkType, Show, View } from "@/shared/view";
 import { arr, isObject, str } from "@/model/draft";
 import { keyOfRef } from "./cells";
 
-/** The version written in new view files. */
-export const LAYOUT_VERSION = "0.1.0";
+/** The version written in view files (spec drawnw-layout). */
+export const LAYOUT_VERSION = "0.2.1";
 
 /** True for a drawnw-layout file: it says so at the top (not by its file name, spec). */
 export function isViewValue(value: unknown): boolean {
@@ -55,7 +55,10 @@ export function readView(value: unknown, id: string): View {
   };
 }
 
-/** A new view of `source`: everything shown, no cells (every frame is arranged automatically). */
-export function newView(id: string, source: string, title: string): View {
-  return { id, drawnwLayout: LAYOUT_VERSION, source, kind: "diagram", title, show: {}, cells: [] };
+/**
+ * A new view of `source` of kind `kind`: its `show` is `show` (none: everything a diagram draws),
+ * no cells (every frame is arranged automatically).
+ */
+export function newView(id: string, source: string, title: string, kind = "diagram", show: Show = {}): View {
+  return { id, drawnwLayout: LAYOUT_VERSION, source, kind, title, show, cells: [] };
 }

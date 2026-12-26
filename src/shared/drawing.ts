@@ -28,8 +28,15 @@ export type GraphNode =
       ports: string[];
       /** What each port is labelled with: the interface's `name`, else its id. */
       portLabels: Record<string, string>;
+      /** Kind bus: the name of its area, shown under its own (spec §4 bus). */
+      area?: string;
     }
   | { kind: "cloud"; key: string; index: number; id?: string; label: string; cloudKind?: string }
+  /**
+   * Kind bus: a segment, drawn as a bus. `label` is its name, else its id; `detail` its VLAN and
+   * network addresses, those written.
+   */
+  | { kind: "segment"; key: string; index: number; id?: string; label: string; detail: string[] }
   /**
    * "?" and "×" (no connection): one per `{ unknown: true }` / `{ none: true }`
    * endpoint, next to the other end; or one placed from the parts list and not connected yet
@@ -50,6 +57,12 @@ export interface GraphEdge {
   targetPort?: string;
   /** `links[].label`: the label on the cable. */
   label?: string;
+  /**
+   * Kind bus: a line from an interface to a bus (type `tap`; `source` the device, `target` the
+   * segment), with the interface's addresses in the bus's network, shortened to their host parts
+   * (spec §4 bus B-4, H-1 to H-3).
+   */
+  addresses?: string[];
 }
 
 export interface Graph {
@@ -58,6 +71,9 @@ export interface Graph {
   nodes: GraphNode[];
   edges: GraphEdge[];
 }
+
+/** The type of the lines from interfaces to buses (kind bus). */
+export const TAP = "tap";
 
 /** A side of a node, where a port is. */
 export type Side = "top" | "bottom" | "left" | "right";

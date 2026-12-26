@@ -35,6 +35,55 @@ const BOARD: Board = {
 const drawn = (show: Show) => [...visible(BOARD, show).items].sort();
 const links = (show: Show) => [...visible(BOARD, show).links].sort();
 
+// Kind bus: two buses, devices in areas that are not frames.
+const BUS: Board = {
+  frames: [],
+  items: [
+    item("segment:staff", null, { span: ["device:rt", "device:sw"] }),
+    item("segment:guest", null, { span: ["device:sw"] }),
+    item("device:rt", null, { role: "router", area: "area:hq-1f" }),
+    item("device:sw", null, { role: "l2switch", area: "area:hq" }),
+    item("device:br-rt", null, { role: "router", area: "area:br" }),
+  ],
+  links: [
+    { key: "tap:0", type: "tap", source: "device:rt", target: "segment:staff" },
+    { key: "tap:1", type: "tap", source: "device:sw", target: "segment:staff" },
+    { key: "tap:2", type: "tap", source: "device:sw", target: "segment:guest" },
+  ],
+  depth: {},
+  picking: "bus",
+  areas: [
+    { key: "area:hq", id: "hq", parent: null },
+    { key: "area:hq-1f", id: "hq-1f", parent: "area:hq" },
+    { key: "area:br", id: "br", parent: null },
+  ],
+};
+const onBus = (show: Show) => {
+  const v = visible(BUS, show);
+  return { items: [...v.items].sort(), links: [...v.links].sort() };
+};
+
+describe("visible, kind bus (spec §4 bus)", () => {
+  it("B-1: draws the buses in segments; none without it", () => {
+    expect(onBus({})).toEqual({ items: [], links: [] });
+    expect(onBus({ segments: ["guest"] })).toEqual({ items: ["device:sw", "segment:guest"], links: ["tap:2"] });
+  });
+
+  it("B-2, B-4: draws the devices joined to a bus drawn, with a line to each such bus", () => {
+    expect(onBus({ segments: ["staff", "guest"] })).toEqual({ items: ["device:rt", "device:sw", "segment:guest", "segment:staff"], links: ["tap:0", "tap:1", "tap:2"] });
+  });
+
+  it("B-2: picks devices by include and exclude, by the area each names", () => {
+    expect(onBus({ segments: ["staff"], include: { areas: ["hq-1f"] } }).items).toEqual(["device:rt", "segment:staff"]);
+    expect(onBus({ segments: ["staff"], exclude: { areas: ["hq"] } }).items).toEqual(["segment:staff"]);
+    expect(onBus({ segments: ["staff"], exclude: { roles: ["router"] } }).links).toEqual(["tap:1"]);
+  });
+
+  it("B-3: links are not what it draws: show.links changes nothing", () => {
+    expect(onBus({ segments: ["staff"], links: ["cable"] }).links).toEqual(["tap:0", "tap:1"]);
+  });
+});
+
 describe("visible (spec §2)", () => {
   it("S-1: without include, every area, device and cloud is a candidate", () => {
     expect(drawn({})).toEqual(["area:br", "area:hq", "area:hq-1f", "cloud:inet", "device:br-rt", "device:pc", "device:rt", "unknown:rt/e0"]);

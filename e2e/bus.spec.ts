@@ -1,0 +1,103 @@
+import { expect, type Page, test } from "@playwright/test";
+import { join } from "node:path";
+
+// BUS図の題材: the L2 switch is in both segments with no address.
+const BUS = join(import.meta.dirname, "fixtures/bus.yaml");
+const node = (page: Page, key: string) => page.locator(`.react-flow__node[data-id="${key}"]`);
+const taps = (page: Page) => page.locator(".react-flow__edge-tap");
+
+/** The files that would be written now (window.__drawnw). */
+const files = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { __drawnw: { files(): Promise<{ path: string; text: string }[]> } }).__drawnw.files());
+/** The drawnw file as it would be written now. */
+const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __drawnw: { yaml(): string } }).__drawnw.yaml());
+
+async function settledBox(page: Page, key: string) {
+  let prev = await node(page, key).boundingBox();
+  for (;;) {
+    await page.waitForTimeout(100);
+    const box = await node(page, key).boundingBox();
+    if (box && prev && box.x === prev.x && box.y === prev.y && box.width === prev.width) return box;
+    prev = box;
+  }
+}
+
+async function openBusView(page: Page) {
+  await page.goto("/");
+  await page.getByTestId("open-input").setInputFiles(BUS);
+  await expect(node(page, "device:hq-rt01")).toBeVisible();
+  await page.getByTestId("view-add-bus").click();
+  await expect(node(page, "segment:hq-staff")).toBeVisible();
+}
+
+test("a bus view draws the segments as buses, the devices with an address on them with their areas, and host addresses", async ({ page }) => {
+  await openBusView(page);
+  // Its tab is marked; the first view, a diagram, is not.
+  await expect(page.locator('[data-testid^="view-kind-"]')).toHaveCount(1);
+  await expect(node(page, "segment:hq-guest")).toBeVisible();
+  // In both segments with no address: not drawn. No links.
+  await expect(node(page, "device:hq-sv01")).toBeVisible();
+  await expect(node(page, "device:hq-floor01")).toHaveCount(0);
+  await expect(page.locator(".react-flow__edge-link")).toHaveCount(0);
+  await expect(taps(page)).toHaveCount(4);
+  await expect(node(page, "segment:hq-staff")).toContainText("社員用");
+  await expect(node(page, "segment:hq-staff")).toContainText("VLAN 10");
+  await expect(node(page, "device:hq-rt01").getByTestId("device-area")).toHaveText("本社 1F");
+  // Host parts: .1 (router, staff), .2 (L3 switch, staff), .1 (L3 switch, guest), .10 (server, guest).
+  await expect(page.getByTestId("tap-addresses")).toHaveText([".1", ".2", ".1", ".10"]);
+  // The parts list is for diagrams; the legend chooses the buses.
+  await expect(page.getByTestId("part-area")).toHaveCount(0);
+  await page.getByTestId("legend-hq-guest").uncheck();
+  await expect(node(page, "segment:hq-guest")).toHaveCount(0);
+  await expect(node(page, "device:hq-sv01")).toHaveCount(0);
+  await expect(node(page, "device:hq-core01")).toBeVisible();
+  await page.screenshot({ path: "test-results/bus.png" });
+});
+
+test("a line drawn from a device to a bus puts an interface in the segment with its address; deleting it takes it out", async ({ page }) => {
+  await openBusView(page);
+  const before = await taps(page).count();
+  await node(page, "device:hq-rt01").hover();
+  await node(page, "device:hq-rt01").locator(".grip-left").hover();
+  await page.mouse.down();
+  const guest = await settledBox(page, "segment:hq-guest");
+  await page.mouse.move(guest.x + guest.width - 20, guest.y + guest.height / 2, { steps: 10 });
+  await page.mouse.up();
+  // Asked which interface and its address: the router's first, with its address.
+  await expect(page.getByTestId("tap-interface")).toHaveValue("wan1");
+  await expect(page.getByTestId("tap-address")).toHaveValue("203.0.113.10/30");
+  await page.getByTestId("tap-interface").fill("lan2");
+  await page.getByTestId("tap-address").fill("10.0.20.254");
+  await page.getByTestId("tap-confirm").click();
+  await expect(taps(page)).toHaveCount(before + 1);
+  await expect(page.getByTestId("tap-addresses").filter({ hasText: /^\.254$/ })).toHaveCount(1);
+  expect(await yaml(page)).toContain("ipv4: 10.0.20.254");
+
+  await page.locator(".react-flow__controls-fitview").click();
+  await page.locator(".react-flow__edge-tap").last().click({ force: true });
+  await expect(page.getByTestId("tap-props")).toBeVisible();
+  await page.keyboard.press("Delete");
+  await expect(taps(page)).toHaveCount(before);
+});
+
+test("a bus view dragged is the same after saving and opening again", async ({ page }) => {
+  await openBusView(page);
+  // The guest bus dragged above the router: a new row at the top.
+  const rt = await settledBox(page, "device:hq-rt01");
+  const guest = await settledBox(page, "segment:hq-guest");
+  await page.mouse.move(guest.x + guest.width - 40, guest.y + guest.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rt.x + rt.width / 2, rt.y - 40, { steps: 15 });
+  await page.mouse.up();
+  await expect.poll(async () => (await settledBox(page, "segment:hq-guest")).y < (await settledBox(page, "device:hq-rt01")).y).toBe(true);
+
+  const before = await files(page);
+  const view = before.find((f) => f.text.includes("kind: bus"))!;
+  expect(view.text).toContain("segments: [ hq-staff, hq-guest ]");
+  expect(view.text).toContain("{ segment: hq-guest, row: 0, column: ");
+
+  await page.reload();
+  await page.getByTestId("open-input").setInputFiles(before.map((f) => ({ name: f.path, mimeType: "text/yaml", buffer: Buffer.from(f.text) })));
+  await expect(page.locator('[data-testid^="view-kind-"]')).toHaveCount(1);
+  expect(await files(page)).toEqual(before);
+});

@@ -11,7 +11,7 @@ import { useWorkspace } from "@/store/workspace";
 import { newView } from "@/view/read";
 import { planOf, sceneOf } from "../scene";
 import { applyDrop, dropPart, planDrop } from "./drag";
-import { deleteElement, drawLine, renameElement, renameIface } from "./edit";
+import { deleteElement, deleteItem, drawLine, drawTap, newSegment, renameElement, renameIface, tapChoices } from "./edit";
 import { addView, editView, freeTitle, redo, removeView, undo } from "./views";
 
 const elk = new ELK();
@@ -229,6 +229,160 @@ describe("edit", () => {
     ws().reset(reference, source, [view("a", { cells: [{ key: `unknown:${dev}/${iface}`, cell: { row: 0, column: 0 } }] })]);
     renameIface(d, 0, "zz");
     expect(shown().cells[0]!.key).toBe(`unknown:${dev}/zz`);
+  });
+});
+
+// BUS図の題材 (e2e/fixtures/bus.yaml): the L2 switch is in both segments with no address.
+const busFacts = (() => {
+  const p = parse(readFileSync(join(import.meta.dirname, "../../../e2e/fixtures/bus.yaml"), "utf8"));
+  if (!p.ok) throw new Error("bus.yaml does not parse");
+  return p.value;
+})();
+const busSource = { name: "bus.drawnw.yaml", text: "", value: busFacts, hasComments: false };
+const busView = (id = "a") => view(id, { kind: "bus", show: { segments: ["hq-staff", "hq-guest"] } });
+
+describe("dragging in a bus view", () => {
+  beforeEach(() => ws().reset(busFacts, busSource, [busView()]));
+
+  it("moves a device to another column without changing its area", async () => {
+    const scene = await sceneOf(elk, busFacts, shown());
+    const box = scene.coords["device:hq-sv01"]!;
+    const core = scene.coords["device:hq-core01"]!;
+    const y = core.y + core.height / 2;
+    // Onto the core switch's cell: it takes it, the core switch moves right.
+    const x = core.x + core.width / 2;
+    const drop = planDrop(scene, busFacts, "device:hq-sv01", box, { x: x - box.width / 2, y }, { x, y }, 16)!;
+    expect(drop.ops).toEqual([]);
+    expect(drop.cells["device:hq-sv01"]).toEqual(scene.grid["device:hq-core01"]);
+    applyDrop("a", drop);
+    expect(ws().facts).toEqual(busFacts);
+    const after = await sceneOf(elk, ws().facts, shown());
+    expect(after.coords["device:hq-sv01"]!.x).toBeLessThan(after.coords["device:hq-core01"]!.x);
+  });
+
+  it("moves a bus to the row and the column under the pointer, its width aside", async () => {
+    const scene = await sceneOf(elk, busFacts, shown());
+    const bus = scene.coords["segment:hq-guest"]!;
+    const rt = scene.coords["device:hq-rt01"]!;
+    // Grabbed anywhere along it and dropped above the router: a new row at the top, in the router's column.
+    const pointer = { x: rt.x + rt.width / 2, y: rt.y - 30 };
+    const drop = planDrop(scene, busFacts, "segment:hq-guest", bus, { x: pointer.x - 300, y: pointer.y }, pointer, 16)!;
+    expect(drop.cells["segment:hq-guest"]).toEqual({ row: 0, column: scene.grid["device:hq-rt01"]!.column });
+    expect(drop.cells["device:hq-rt01"]!.row).toBe(scene.grid["device:hq-rt01"]!.row + 1);
+  });
+});
+
+describe("lines to buses", () => {
+  type Iface = { id: string; ipv4?: string; segments?: string[] };
+  const ifaceOf = (device: string, id: string) =>
+    ((ws().facts as { devices: { id: string; interfaces?: Iface[] }[] }).devices.find((d) => d.id === device)!.interfaces ?? []).find((f) => f.id === id);
+
+  it("offers the device's interfaces not drawn to the bus yet, with their addresses, a new one and the networks", async () => {
+    ws().reset(busFacts, busSource, [busView()]);
+    const { graph } = await planOf(elk, busFacts, shown());
+    expect(tapChoices(graph, "segment:hq-guest", "device:hq-rt01")).toEqual({
+      device: "device:hq-rt01",
+      segment: "segment:hq-guest",
+      interfaces: [{ id: "wan1", ipv4: "203.0.113.10/30" }, { id: "lan1", ipv4: "10.0.10.1/24" }],
+      fresh: "if-1",
+      networks: { ipv4: "10.0.20.0/24" },
+    });
+    // In the segment without an address: offered. Drawn already (vlan10): not.
+    expect(tapChoices(graph, "device:hq-core01", "segment:hq-staff")!.interfaces.map((f) => f.id)).toEqual(["port1", "port47", "vlan20"]);
+    expect(tapChoices(graph, "device:hq-rt01", "device:hq-core01")).toBeUndefined();
+  });
+
+  it("puts an interface in a segment with its address, drawing the line; deleting it keeps the address; nothing moves", async () => {
+    ws().reset(busFacts, busSource, [busView(), view("b")]);
+    const before = await planOf(elk, busFacts, shown());
+    expect(await drawTap(elk, before.graph, "device:hq-rt01", "lan2", "segment:hq-guest", "10.0.20.254")).toBe(true);
+    expect(ifaceOf("hq-rt01", "lan2")).toEqual({ id: "lan2", ipv4: "10.0.20.254", segments: ["hq-guest"] });
+    // The frames arranged automatically got their cells first: nothing already drawn moved.
+    const after = await planOf(elk, ws().facts, shown());
+    for (const k of before.items) expect(after.grid[k], k).toEqual(before.grid[k]);
+    const tap = after.graph.edges.find((e) => e.source === "device:hq-rt01" && e.target === "segment:hq-guest")!;
+    expect(tap.addresses).toEqual([".254"]);
+    await deleteElement(elk, "a", after.graph, tap.key);
+    expect(ifaceOf("hq-rt01", "lan2")).toEqual({ id: "lan2", ipv4: "10.0.20.254" });
+  });
+
+  it("sets the address of an interface in the segment already, and draws it", async () => {
+    ws().reset(busFacts, busSource, [busView()]);
+    const { graph } = await planOf(elk, busFacts, shown());
+    expect(await drawTap(elk, graph, "device:hq-floor01", "port1", "segment:hq-staff", "10.0.10.3")).toBe(true);
+    expect(ifaceOf("hq-floor01", "port1")).toEqual({ id: "port1", segments: ["hq-staff", "hq-guest"], ipv4: "10.0.10.3" });
+    expect((await planOf(elk, ws().facts, shown())).items).toContain("device:hq-floor01");
+  });
+
+  it("puts it in the segment but draws no line for an address outside its network, or none", async () => {
+    ws().reset(busFacts, busSource, [busView()]);
+    const { graph } = await planOf(elk, busFacts, shown());
+    expect(await drawTap(elk, graph, "device:hq-rt01", "wan1", "segment:hq-guest")).toBe(false);
+    expect(ifaceOf("hq-rt01", "wan1")).toEqual({ id: "wan1", ipv4: "203.0.113.10/30", segments: ["hq-guest"] });
+    expect(await drawTap(elk, graph, "device:hq-rt01", "lan9", "segment:hq-guest", "192.0.2.1")).toBe(false);
+    expect(ifaceOf("hq-rt01", "lan9")).toEqual({ id: "lan9", ipv4: "192.0.2.1", segments: ["hq-guest"] });
+  });
+
+  it("writes an address with a : as IPv6", async () => {
+    ws().reset(busFacts, busSource, [busView()]);
+    const { graph } = await planOf(elk, busFacts, shown());
+    await drawTap(elk, graph, "device:hq-rt01", "lan1", "segment:hq-guest", "2001:db8::1");
+    expect(ifaceOf("hq-rt01", "lan1")).toMatchObject({ ipv4: "10.0.10.1/24", ipv6: "2001:db8::1" });
+  });
+
+  it("adds a new segment to what every bus view draws, not to a diagram's regions", () => {
+    ws().reset(reference, source, [busView(), view("b", { show: { segments: ["hq-staff"] } })]);
+    const id = newSegment(["hq"]);
+    expect(ws().views.map((v) => v.show.segments)).toEqual([["hq-staff", "hq-guest", id], ["hq-staff"]]);
+    undo();
+    expect(ws().views.map((v) => v.show.segments)).toEqual([["hq-staff", "hq-guest"], ["hq-staff"]]);
+  });
+
+  it("makes a new bus view drawing every segment there is", () => {
+    const id = addView("BUS", "bus");
+    expect(ws().views.find((v) => v.id === id)).toMatchObject({ kind: "bus", show: { segments: ["hq-staff", "hq-guest"] }, cells: [] });
+  });
+});
+
+describe("show follows the facts", () => {
+  const indexOf = (collection: string, id: string) => ((reference as Record<string, { id: string }[]>)[collection] ?? []).findIndex((x) => x.id === id);
+  const show = (id: string) => ws().views.find((v) => v.id === id)!.show;
+
+  it("renames ids in include, exclude and segments of every view", () => {
+    ws().reset(reference, source, [
+      view("a", { show: { include: { devices: ["hq-rt01", "hq-core01"], areas: ["hq"] }, segments: ["hq-staff"] } }),
+      view("b", { show: { exclude: { devices: ["hq-rt01"], clouds: ["internet"] } } }),
+    ]);
+    renameElement("devices", indexOf("devices", "hq-rt01"), "hq-rt99");
+    renameElement("areas", indexOf("areas", "hq"), "head");
+    renameElement("clouds", indexOf("clouds", "internet"), "inet");
+    renameElement("segments", indexOf("segments", "hq-staff"), "staff");
+    expect(show("a")).toEqual({ include: { devices: ["hq-rt99", "hq-core01"], areas: ["head"] }, segments: ["staff"] });
+    expect(show("b")).toEqual({ exclude: { devices: ["hq-rt99"], clouds: ["inet"] } });
+    for (let i = 0; i < 4; i++) undo();
+    expect(show("a")).toEqual({ include: { devices: ["hq-rt01", "hq-core01"], areas: ["hq"] }, segments: ["hq-staff"] });
+  });
+
+  it("keeps a renamed list free of duplicates", () => {
+    ws().reset(reference, source, [view("a", { show: { segments: ["hq-staff", "hq-guest"] } })]);
+    renameElement("segments", indexOf("segments", "hq-staff"), "hq-guest");
+    expect(show("a").segments).toEqual(["hq-guest"]);
+  });
+
+  it("drops the id of an element deleted on the canvas", async () => {
+    ws().reset(reference, source, [view("a", { show: { include: { clouds: ["internet"], devices: ["hq-rt01"] } } })]);
+    const { graph } = await planOf(elk, reference, shown());
+    await deleteElement(elk, "a", graph, "cloud:internet");
+    expect(show("a")).toEqual({ include: { clouds: [], devices: ["hq-rt01"] } });
+    undo();
+    expect(show("a").include?.clouds).toEqual(["internet"]);
+  });
+
+  it("drops the id of a segment deleted from the panel", () => {
+    ws().reset(reference, source, [view("a", { show: { segments: ["hq-staff", "hq-guest"] } }), view("b")]);
+    deleteItem("segments", indexOf("segments", "hq-staff"));
+    expect(show("a").segments).toEqual(["hq-guest"]);
+    expect(ws().views.find((v) => v.id === "b")!.show).toEqual({});
   });
 });
 

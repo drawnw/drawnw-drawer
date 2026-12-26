@@ -13,6 +13,7 @@ export const ITEM_REM: Record<BoardItem["kind"], { width: number; height: number
   area: { width: 12.5, height: 8.75 },
   device: { width: 6, height: 5.25 },
   cloud: { width: 7.5, height: 4 },
+  segment: { width: 6, height: 2 },
   unknown: { width: 2.5, height: 2.5 },
   none: { width: 2.5, height: 2.5 },
   missing: { width: 2.5, height: 2.5 },

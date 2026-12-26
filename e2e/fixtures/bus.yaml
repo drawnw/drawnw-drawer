@@ -1,0 +1,76 @@
+# BUS図の題材: 社員用と来客用の 2 つのセグメント。ルーターと L3 スイッチ・サーバがアドレスを持つ。
+# L2 スイッチ (hq-floor01) は両方のセグメントに属するが、アドレスを持たない (BUS図には描かれない)。
+drawnw: "0.2.1"
+network:
+  id: bus-sample
+  name: BUS図の題材
+
+areas:
+  - id: hq
+    name: 本社
+  - id: hq-1f
+    name: 本社 1F
+    parent: hq
+  - id: hq-3f
+    name: 本社 3F
+    parent: hq
+
+devices:
+  - id: hq-rt01
+    area: hq-1f
+    role: router
+    interfaces:
+      - id: wan1
+        ipv4: 203.0.113.10/30
+      - id: lan1
+        ipv4: 10.0.10.1/24
+        segments: [hq-staff]
+  - id: hq-core01
+    area: hq-1f
+    role: l3switch
+    interfaces:
+      - id: port1
+        segments: [hq-staff]
+      - id: port47
+        segments: [hq-staff, hq-guest]
+      - id: vlan10
+        ipv4: 10.0.10.2/24
+        segments: [hq-staff]
+      - id: vlan20
+        ipv4: 10.0.20.1/24
+        segments: [hq-guest]
+  - id: hq-floor01
+    area: hq-3f
+    role: l2switch
+    interfaces:
+      - id: port1
+        segments: [hq-staff, hq-guest]
+  - id: hq-sv01
+    area: hq-3f
+    role: server
+    interfaces:
+      - id: eth0
+        ipv4: 10.0.20.10/24
+        segments: [hq-guest]
+
+links:
+  - type: cable
+    endpoints:
+      - { device: hq-rt01, interface: lan1 }
+      - { device: hq-core01, interface: port1 }
+  - type: cable
+    endpoints:
+      - { device: hq-core01, interface: port47 }
+      - { device: hq-floor01, interface: port1 }
+
+segments:
+  - id: hq-staff
+    areas: [hq]
+    name: 社員用
+    vlan: 10
+    ipv4: 10.0.10.0/24
+  - id: hq-guest
+    areas: [hq]
+    name: 来客用
+    vlan: 20
+    ipv4: 10.0.20.0/24

@@ -85,3 +85,67 @@ describe("sceneOf", () => {
     expect(b.coords).toEqual(a.coords);
   });
 });
+
+// BUS図の題材 (e2e/fixtures/bus.yaml): the L2 switch is in both segments with no address.
+const busFacts = (() => {
+  const p = parse(readFileSync(join(import.meta.dirname, "../../../e2e/fixtures/bus.yaml"), "utf8"));
+  if (!p.ok) throw new Error("bus.yaml does not parse");
+  return p.value;
+})();
+
+describe("a bus view (spec §4 bus)", () => {
+  const bus = (over: Partial<View> = {}) => view({ kind: "bus", show: { segments: ["hq-staff", "hq-guest"] }, ...over });
+
+  it("draws the buses and the devices with an address on them, arranged automatically: router, bus, switch, bus, server", async () => {
+    const plan = await planOf(elk, busFacts, bus());
+    expect([...plan.items].sort()).toEqual(["device:hq-core01", "device:hq-rt01", "device:hq-sv01", "segment:hq-guest", "segment:hq-staff"]);
+    // Lines only from interfaces with an address in the bus's network (B-4).
+    expect([...plan.links].map((k) => plan.graph.edges.find((e) => e.key === k)!).map((e) => `${e.source}#${e.sourcePort}>${e.target}`)).toEqual([
+      "device:hq-rt01#lan1>segment:hq-staff",
+      "device:hq-core01#vlan10>segment:hq-staff",
+      "device:hq-core01#vlan20>segment:hq-guest",
+      "device:hq-sv01#eth0>segment:hq-guest",
+    ]);
+    expect(plan.auto).toEqual([null]);
+    const row = (k: string) => plan.grid[k]!.row;
+    expect(row("device:hq-rt01")).toBeLessThan(row("segment:hq-staff"));
+    expect(row("segment:hq-staff")).toBeLessThan(row("device:hq-core01"));
+    expect(row("device:hq-core01")).toBeLessThan(row("segment:hq-guest"));
+    expect(row("segment:hq-guest")).toBeLessThan(row("device:hq-sv01"));
+  });
+
+  it("puts a port on the side facing its bus", async () => {
+    const plan = await planOf(
+      elk,
+      busFacts,
+      bus({
+        cells: [
+          { key: "device:hq-rt01", cell: { row: 0, column: 0 } },
+          { key: "segment:hq-staff", cell: { row: 1, column: 0 } },
+          { key: "device:hq-core01", cell: { row: 2, column: 0 } },
+          { key: "segment:hq-guest", cell: { row: 3, column: 0 } },
+          { key: "device:hq-sv01", cell: { row: 4, column: 0 } },
+        ],
+      }),
+    );
+    expect(plan.sides["device:hq-rt01#lan1"]).toBe("bottom");
+    expect(plan.sides["device:hq-core01#vlan10"]).toBe("top");
+    expect(plan.sides["device:hq-core01#vlan20"]).toBe("bottom");
+    expect(plan.sides["device:hq-sv01#eth0"]).toBe("top");
+  });
+
+  it("is placed with each bus covering its devices", async () => {
+    const scene = await sceneOf(elk, busFacts, bus());
+    for (const [bus, devices] of [
+      ["segment:hq-staff", ["device:hq-rt01", "device:hq-core01"]],
+      ["segment:hq-guest", ["device:hq-core01", "device:hq-sv01"]],
+    ] as const) {
+      const s = scene.coords[bus]!;
+      for (const d of devices) {
+        const b = scene.coords[d]!;
+        expect(s.x).toBeLessThanOrEqual(b.x);
+        expect(s.x + s.width).toBeGreaterThanOrEqual(b.x + b.width);
+      }
+    }
+  });
+});

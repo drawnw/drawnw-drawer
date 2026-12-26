@@ -113,3 +113,44 @@ describe("autoArrange", () => {
     expect(c["device:f1a"]).toBeUndefined();
   });
 });
+
+describe("toCoords, a bus (spec §4 bus)", () => {
+  // A bus in column 1 joined to devices in columns 0 and 2; a wide device in column 0.
+  const board: Board = {
+    frames: [],
+    items: [item("segment:s", null, { span: ["device:a", "device:c"] }), item("device:a", null), item("device:b", null), item("device:c", null)],
+    links: [
+      { key: "tap:0", type: "tap", source: "device:a", target: "segment:s" },
+      { key: "tap:1", type: "tap", source: "device:c", target: "segment:s" },
+    ],
+    depth: {},
+  };
+  const grid: Grid = {
+    "segment:s": { row: 1, column: 1 },
+    "device:a": { row: 0, column: 0 },
+    "device:b": { row: 0, column: 1 },
+    "device:c": { row: 2, column: 2 },
+  };
+  const drawn = new Set(board.items.map((i) => i.key));
+  const links = new Set(board.links.map((l) => l.key));
+  // 1rem = 16px: a is 200 wide, others 96 (6rem); columns 4rem (64) apart; the bus's head 80.
+  const sizes = { "device:a": { width: 200, height: 84 }, "segment:s": { width: 80, height: 32 } };
+
+  it("covers its own cell and those of its devices, its head left of the line; it widens no column", async () => {
+    const c = await toCoords(elk, { board, grid, drawn, links, sizes, rem: 16 });
+    const left = (k: string) => c[k]!.x;
+    const right = (k: string) => c[k]!.x + c[k]!.width;
+    // Columns: 0 is 200 wide (a), 1 and 2 are 96 (b; c), not widened by the bus.
+    expect(left("device:b") - right("device:a")).toBe(64);
+    expect(c["device:b"]!.width).toBe(96);
+    // The line runs from the left edge of column 0 to the right edge of column 2; the head before it.
+    expect(left("segment:s") + 80).toBe(left("device:a"));
+    expect(right("segment:s")).toBe(right("device:c"));
+    expect(c["segment:s"]!.height).toBe(32);
+  });
+
+  it("covers its own cell even when its devices are all on one side", async () => {
+    const c = await toCoords(elk, { board, grid: { ...grid, "segment:s": { row: 1, column: 3 } }, drawn, links, sizes, rem: 16 });
+    expect(c["segment:s"]!.x + c["segment:s"]!.width).toBe(c["device:c"]!.x + 96 + 64 + 96);
+  });
+});
