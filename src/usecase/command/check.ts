@@ -18,7 +18,7 @@ export function startChecking(failed: (message: string) => string): () => void {
   const run = () => scheduler.schedule(factsText(useWorkspace.getState()));
   run();
   const unsubscribe = useWorkspace.subscribe((s, prev) => {
-    if (s.facts !== prev.facts || s.source !== prev.source) run();
+    if (s.text !== prev.text) run();
   });
   return () => {
     unsubscribe();

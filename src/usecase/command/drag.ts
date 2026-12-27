@@ -12,6 +12,7 @@ import { applyOps } from "@/model/docop";
 import { addArea, addCloud, addDevice, type DeviceRole, setField } from "@/model/ops";
 import { useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
+import { commit, serial } from "./commit";
 import { isLooseKey, withCells } from "./cells";
 
 export type Part = { kind: "area" } | { kind: "device"; role: DeviceRole } | { kind: "cloud" } | { kind: "unknown" } | { kind: "none" };
@@ -102,14 +103,16 @@ export function planDrop(scene: Scene, facts: unknown, key: Key, box: Box, point
 }
 
 /** Applies a drop in view `view`: one step in the history (the loose cells stay on screen). */
-export function applyDrop(view: string, drop: Drop, extra: DocOp[] = []): void {
+export const applyDrop = serial(applyDropNow);
+
+async function applyDropNow(view: string, drop: Drop, extra: DocOp[] = []): Promise<void> {
   const session = useSession.getState();
   if (drop.looseArea) session.placeLoose(view, drop.looseArea.key, drop.looseArea.area, drop.cells[drop.looseArea.key]);
   for (const [key, cell] of Object.entries(drop.cells)) if (isLooseKey(key) && key !== drop.looseArea?.key) session.placeLoose(view, key, session.loose[view]?.areas[key], cell);
   const ops = [...extra, ...drop.ops];
   const changesView = Object.keys(drop.cells).some((k) => !isLooseKey(k));
   if (ops.length === 0 && !changesView) return;
-  useWorkspace.getState().change(ops, changesView ? (views) => views.map((v) => (v.id === view ? withCells(v, drop.cells) : v)) : undefined);
+  await commit(ops, changesView ? (views) => views.map((v) => (v.id === view ? withCells(v, drop.cells) : v)) : undefined);
 }
 
 /** The key and size a new part would have. */
@@ -140,13 +143,13 @@ function partFrame(scene: Scene, part: Part, centre: Point, rem: number): Key | 
  * Adds a part by a click, in view `view`: at the top, with no cell (it goes on a new
  * row at the bottom, spec P-5). Returns the new element's key.
  */
-export function placePart(view: string, part: Part): Key {
+export const placePart = serial(async (view: string, part: Part): Promise<Key> => {
   if (part.kind === "unknown" || part.kind === "none") return useSession.getState().addLoose(view, part.kind);
   const facts = useWorkspace.getState().facts;
   const added = part.kind === "area" ? addArea(facts) : part.kind === "device" ? addDevice(facts, part.role) : addCloud(facts);
-  useWorkspace.getState().change(added.ops);
+  await commit(added.ops);
   return `${part.kind}:${added.id}`;
-}
+});
 
 /** What dropping a part at `centre` would do, for the drop indicator. */
 export function previewPart(scene: Scene, facts: unknown, part: Part, centre: Point, rem: number): Drop | null {
@@ -161,7 +164,7 @@ export function previewPart(scene: Scene, facts: unknown, part: Part, centre: Po
  * Drops a part from the parts list at `centre` in view `view`: it goes into
  * the frame there (or just outside it) and at the place in its rows. Returns the new element's key.
  */
-export function dropPart(view: string, scene: Scene, part: Part, centre: Point, rem: number): Key {
+export const dropPart = serial(async (view: string, scene: Scene, part: Part, centre: Point, rem: number): Promise<Key> => {
   const facts = useWorkspace.getState().facts;
   const { kind, size } = newItem(part, rem);
   const frame = partFrame(scene, part, centre, rem);
@@ -172,7 +175,7 @@ export function dropPart(view: string, scene: Scene, part: Part, centre: Point, 
   if (part.kind === "unknown" || part.kind === "none") {
     const key = useSession.getState().addLoose(view, part.kind, area);
     const drop = planDrop(withNew(scene, key, kind, frame, box, true), facts, key, box, at, centre, rem);
-    if (drop) applyDrop(view, { ...drop, looseArea: undefined });
+    if (drop) await applyDropNow(view, { ...drop, looseArea: undefined });
     return key;
   }
   const added =
@@ -180,6 +183,6 @@ export function dropPart(view: string, scene: Scene, part: Part, centre: Point, 
   const key = `${part.kind}:${added.id}`;
   // The new element is placed as if moved there; adding it and placing it are one step.
   const drop = planDrop(withNew(scene, key, kind, frame, box, false, added.id), applyOps(facts, added.ops), key, box, at, centre, rem);
-  applyDrop(view, drop ? { ...drop, ops: [] } : { ops: [], cells: {}, frame, marker: box, ghost: box }, added.ops);
+  await applyDropNow(view, drop ? { ...drop, ops: [] } : { ops: [], cells: {}, frame, marker: box, ghost: box }, added.ops);
   return key;
-}
+});

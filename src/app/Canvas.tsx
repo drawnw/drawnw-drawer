@@ -193,10 +193,11 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
     const part = readPart(e.dataTransfer);
     if (!part || !editing || !scene || view === null) return;
     // A part goes into the frame and at the place in its rows where it is dropped.
-    const key = dropPart(view, scene, part, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx());
-    // It is where it was dropped: no need to bring it into view.
-    revealed.current.add(key);
-    select(key);
+    void dropPart(view, scene, part, screenToFlowPosition({ x: e.clientX, y: e.clientY }), remPx()).then((key) => {
+      // It is where it was dropped: no need to bring it into view.
+      revealed.current.add(key);
+      select(key);
+    });
   };
   // While a part is dragged from the parts list, show where it would go (as for a moved node).
   const onDragOver = (e: React.DragEvent) => {
@@ -239,7 +240,7 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
         onNodeDrag={(event, n) => showDrop(dropOf(event, n))}
         onNodeDragStop={(event, n) => {
           const r = dropOf(event, n);
-          if (r && view !== null) applyDrop(view, r);
+          if (r && view !== null) void applyDrop(view, r);
           setDrag(null);
           showDrop(null);
         }}

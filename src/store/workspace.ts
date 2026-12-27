@@ -1,61 +1,74 @@
 // The workspace: the facts (the drawnw file) and its views, with one undo history.
-// Facts change through DocOps; a step may change the facts and any views together.
+// The drawnw file's text is the source of truth: DocOps are applied to it by drawnw-core,
+// which keeps its comments (usecase/command/commit.ts); `facts` is the value read from it.
+// A step may change the facts and any views together.
 import { temporal } from "zundo";
 import { create } from "zustand";
 import type { View } from "@/shared/view";
-import { applyOps, type DocOp } from "@/model/docop";
-import { emptyDocument } from "@/model/draft";
+import { emptyDocument, emptyText } from "@/model/draft";
 import { jsonEqual } from "@/model/equal";
 
-/** The drawnw file as loaded, to write it back unchanged. */
+/** Where the drawnw file was opened from. */
 export interface Source {
-  /** File name, as loaded. */
+  /** File name, as opened. */
   name: string;
-  text: string;
-  value: unknown;
-  hasComments: boolean;
 }
 
+/** The drawnw file: its text, and the value drawnw-core read from it. */
+export interface Facts {
+  text: string;
+  value: unknown;
+}
+
+/** Steps kept for undo. */
+export const UNDO_LIMIT = 100;
+
 export interface WorkspaceState {
+  /** The drawnw file's text, written as it is. */
+  text: string;
+  /** The value of `text` (drawnw-core's reading of it): what is drawn and edited. */
   facts: unknown;
   views: View[];
   source: Source | null;
-  /** Facts and views as last opened or saved, to warn before leaving with changes. */
-  saved: { facts: unknown; views: View[] };
+  /** The text and views as last opened or saved, to warn before leaving with changes. */
+  saved: { text: string; views: View[] };
 
-  /** One step: the facts changed by `ops`, the views by `views` (given all views, returns them all). */
-  change(ops: readonly DocOp[], views?: (views: View[]) => View[]): void;
+  /** One step: the facts (text and value, when they change) and the views (given all views, returns them all). */
+  update(facts: Facts | null, views?: (views: View[]) => View[]): void;
   /** Starts over from opened files (or a new document when `source` is null). History is cleared. */
-  reset(facts: unknown, source: Source | null, views: View[]): void;
+  reset(facts: Facts, source: Source | null, views: View[]): void;
   markSaved(): void;
 }
 
 export const useWorkspace = create<WorkspaceState>()(
   temporal(
     (set) => ({
+      text: emptyText(),
       facts: emptyDocument(),
       views: [],
       source: null,
-      saved: { facts: emptyDocument(), views: [] },
+      saved: { text: emptyText(), views: [] },
 
-      change(ops, views) {
+      update(facts, views) {
         set((s) => ({
-          facts: ops.length > 0 ? applyOps(s.facts, ops) : s.facts,
+          ...(facts ? { text: facts.text, facts: facts.value } : {}),
           views: views ? views(s.views) : s.views,
         }));
       },
       reset(facts, source, views) {
-        set({ facts, source, views, saved: { facts, views } });
+        set({ text: facts.text, facts: facts.value, source, views, saved: { text: facts.text, views } });
         useWorkspace.temporal.getState().clear();
       },
       markSaved() {
-        set((s) => ({ saved: { facts: s.facts, views: s.views } }));
+        set((s) => ({ saved: { text: s.text, views: s.views } }));
       },
     }),
     {
-      // Only facts and views are history; `source` and `saved` belong to the files.
-      partialize: (s) => ({ facts: s.facts, views: s.views }),
-      equality: (a, b) => a.facts === b.facts && a.views === b.views,
+      // Only the facts and views are history (the text with its value: undo needs no reading);
+      // `source` and `saved` belong to the files.
+      partialize: (s) => ({ text: s.text, facts: s.facts, views: s.views }),
+      equality: (a, b) => a.text === b.text && a.views === b.views,
+      limit: UNDO_LIMIT,
     },
   ),
 );
@@ -82,12 +95,7 @@ export function redoStep(): string[] {
   return changedViews(before, useWorkspace.getState().views);
 }
 
-/** True when the facts equal what was loaded (undo back to it included). Views are not facts. */
-export function factsUnchanged(s: Pick<WorkspaceState, "facts" | "source">): boolean {
-  return s.source !== null && jsonEqual(s.facts, s.source.value);
-}
-
 /** True when there are changes not opened from or written to a file. */
-export function isDirty(s: Pick<WorkspaceState, "facts" | "views" | "saved">): boolean {
-  return !jsonEqual(s.facts, s.saved.facts) || !jsonEqual(s.views, s.saved.views);
+export function isDirty(s: Pick<WorkspaceState, "text" | "views" | "saved">): boolean {
+  return s.text !== s.saved.text || !jsonEqual(s.views, s.saved.views);
 }

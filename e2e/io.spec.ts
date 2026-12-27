@@ -87,8 +87,6 @@ test("views made, dragged, joined and shown differently are the same after savin
   expect(before).toHaveLength(3);
   const downloads = await exportAll(page);
   await page.getByTestId("export-zip").click();
-  // The line changed the facts: their comments are lost.
-  await page.getByTestId("export-confirm").click();
   await expect.poll(() => downloads.length).toBe(1);
 
   await page.reload();
@@ -98,7 +96,7 @@ test("views made, dragged, joined and shown differently are the same after savin
   expect(await files(page)).toEqual(before);
 });
 
-test("asks before writing a changed file whose comments would be lost", async ({ page }) => {
+test("writes a changed file at once, keeping its comments and layout", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles(REFERENCE);
   await expect(node(page, "device:hq-rt01")).toBeVisible();
@@ -107,16 +105,12 @@ test("asks before writing a changed file whose comments would be lost", async ({
   const downloads = await exportAll(page);
 
   await page.getByTestId("export").click();
-  await page.getByTestId("export-cancel").click();
-  await page.waitForTimeout(300);
-  expect(downloads).toHaveLength(0);
-
-  await page.getByTestId("export").click();
-  await page.getByTestId("export-confirm").click();
   await expect.poll(() => downloads.length).toBe(2);
-  const yaml = downloads.find((d) => d.name.endsWith(".yaml"))!.text;
-  expect(yaml).toContain("name: 変更後");
-  expect(yaml).not.toContain("#");
+  const yaml = downloads.find((d) => !d.name.endsWith(".drawnw-layout.yaml"))!.text;
+  // Only the name changed: the comment and everything else are as opened.
+  const opened = readFileSync(REFERENCE, "utf8");
+  expect(yaml).toBe(opened.replace("name: サンプル社ネットワーク", "name: 変更後"));
+  expect(yaml).toContain("# 仕様");
 });
 
 test("undo and redo with the keyboard", async ({ page }) => {

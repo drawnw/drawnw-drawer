@@ -43,9 +43,9 @@ function IdField({ collection, index, value }: { collection: "areas" | "devices"
       onCommit={(v) => {
         if (v === "") return; // an empty id would detach the element from everything
         // The cells of every view follow the new id, in the same undo step.
-        renameElement(collection, index, v);
-        // Keep the element selected under its new key (an index key if the id is now shared).
-        select(itemKeys(doc(), kind)[index] ?? null);
+        // Keep the element selected under its new key (an index key if the id is now shared),
+        // once the facts have it.
+        void renameElement(collection, index, v).then(() => select(itemKeys(doc(), kind)[index] ?? null));
       }}
     />
   );

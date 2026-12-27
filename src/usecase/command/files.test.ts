@@ -8,7 +8,8 @@ import { useSession } from "@/store/session";
 import { undoStep, useWorkspace } from "@/store/workspace";
 import { setField } from "@/model/ops";
 import { planOf } from "../scene";
-import { fileNameOf, filesToSave, losesComments, newWorkspace, openEntries, stemOf } from "./files";
+import { changeFacts } from "./edit";
+import { fileNameOf, filesToSave, newWorkspace, openEntries, stemOf } from "./files";
 import { editView } from "./views";
 
 const elk = new ELK();
@@ -102,7 +103,7 @@ describe("save", () => {
     expect(await openEntries(files, core)).toEqual([]);
     expect(ws().views).toHaveLength(1);
 
-    ws().change(setField(ws().facts, ["network", "name"], "東京"));
+    await changeFacts(setField(ws().facts, ["network", "name"], "東京"));
     files = await filesToSave(elk);
     expect(files[0]!.path).toBe("東京.drawnw.yaml");
     expect(files[1]!.text).toContain("source: 東京.drawnw.yaml");
@@ -113,7 +114,15 @@ describe("save", () => {
   it("writes the drawnw file as opened while unchanged", async () => {
     await openEntries([{ path: "n.yaml", text }], core);
     expect((await filesToSave(elk))[0]!.text).toBe(text);
-    expect(losesComments()).toBe(false);
+  });
+
+  it("keeps the comments of the drawnw file when its content changes", async () => {
+    const commented = text.replace("devices:\n", "# 機器の一覧\ndevices:\n");
+    await openEntries([{ path: "n.yaml", text: commented }], core);
+    await changeFacts(setField(ws().facts, ["network", "name"], "東京"));
+    const written = (await filesToSave(elk))[0]!.text;
+    expect(written).toContain("# 機器の一覧\ndevices:\n");
+    expect(written).toBe(commented.replace("name: サンプル社ネットワーク", "name: 東京"));
   });
 
   it("opens what it saved as it was, every cell written, in a ZIP too", async () => {

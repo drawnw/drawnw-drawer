@@ -6,6 +6,7 @@ import { newView } from "@/view/read";
 import { useSession } from "@/store/session";
 import { redoStep, undoStep, useWorkspace } from "@/store/workspace";
 import { fileNameOf } from "./files";
+import { serial } from "./commit";
 
 let viewCount = 0;
 /** A new view id, distinct from those open (ids are not saved). */
@@ -37,7 +38,7 @@ export function addView(title: string, kind: "diagram" | "bus" = "diagram"): str
   const id = nextViewId(views);
   const show: Show = kind === "bus" ? { segments: segmentIds(facts) } : {};
   const view = newView(id, fileNameOf(facts), freeTitle(views, title), kind, show);
-  useWorkspace.getState().change([], (vs) => [...vs, view]);
+  useWorkspace.getState().update(null, (vs) => [...vs, view]);
   useSession.getState().setActiveView(id);
   return id;
 }
@@ -48,7 +49,7 @@ export function duplicateView(id: string): string | null {
   const index = views.findIndex((v) => v.id === id);
   if (index < 0) return null;
   const copy = { ...views[index]!, id: nextViewId(views), title: freeTitle(views, views[index]!.title) };
-  useWorkspace.getState().change([], (vs) => [...vs.slice(0, index + 1), copy, ...vs.slice(index + 1)]);
+  useWorkspace.getState().update(null, (vs) => [...vs.slice(0, index + 1), copy, ...vs.slice(index + 1)]);
   useSession.getState().setActiveView(copy.id);
   return copy.id;
 }
@@ -58,7 +59,7 @@ export function removeView(id: string): void {
   const { views } = useWorkspace.getState();
   const index = views.findIndex((v) => v.id === id);
   if (index < 0) return;
-  useWorkspace.getState().change([], (vs) => vs.filter((v) => v.id !== id));
+  useWorkspace.getState().update(null, (vs) => vs.filter((v) => v.id !== id));
   const session = useSession.getState();
   const shown = session.activeView;
   session.forgetView(id);
@@ -70,7 +71,7 @@ export function removeView(id: string): void {
 
 /** Changes a view: its title (kept distinct) or what it shows. */
 export function editView(id: string, change: { title?: string; show?: Show }): void {
-  useWorkspace.getState().change([], (vs) =>
+  useWorkspace.getState().update(null, (vs) =>
     vs.map((v) => {
       if (v.id !== id) return v;
       const title = change.title !== undefined ? freeTitle(vs.filter((o) => o.id !== id), change.title) : v.title;
@@ -91,10 +92,7 @@ function follow(changed: string[]): void {
   session.setActiveView(next);
 }
 
-export function undo(): void {
-  follow(undoStep());
-}
+// After any command still running (`serial`), so a step being made is not undone half-way.
+export const undo = serial((): void => follow(undoStep()));
 
-export function redo(): void {
-  follow(redoStep());
-}
+export const redo = serial((): void => follow(redoStep()));

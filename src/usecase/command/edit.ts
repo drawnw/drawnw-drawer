@@ -18,6 +18,7 @@ import type { Tapping } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { planOf, remoteElk } from "../scene";
 import { renameCells, withCells } from "./cells";
+import { commit, serial } from "./commit";
 import { dropFromShow, renameInShow } from "./show";
 
 /**
@@ -45,16 +46,16 @@ async function inPlace(elk: Elk, ops: readonly DocOp[], also: (view: View) => Vi
   for (const [view, grid] of grids) {
     for (const [key, cell] of Object.entries(grid)) if (key.startsWith("loose:")) session.placeLoose(view, key, looseOf(session, view).areas[key], cell);
   }
-  useWorkspace.getState().change(ops, (vs) => vs.map((v) => also(withCells(v, grids.get(v.id) ?? {}))));
+  await commit(ops, (vs) => vs.map((v) => also(withCells(v, grids.get(v.id) ?? {}))));
 }
 
 /**
  * A change to the facts from the panels (a name, a role, a circuit, …): one step. Such changes do
  * not touch lines, so the views are left as they are.
  */
-export function changeFacts(ops: readonly DocOp[]): void {
-  if (ops.length > 0) useWorkspace.getState().change(ops);
-}
+export const changeFacts = serial(async (ops: readonly DocOp[]): Promise<void> => {
+  if (ops.length > 0) await commit(ops);
+});
 
 /** An end of a line: device ends get their interface id when the link is made. */
 type End = { device: string } | Exclude<EndpointInput, { device: string }>;
@@ -92,7 +93,9 @@ function named(facts: unknown, ends: End[]): EndpointInput[] {
  * interface ids. From a "?" / "×" with a link to a device or cloud, that end is replaced; else a new
  * link. Returns false when an end cannot be referred to (e.g. a device without an id).
  */
-export async function drawLine(elk: Elk, view: string, graph: Graph, from: Key, to: Key, type: LinkType): Promise<boolean> {
+export const drawLine = serial(drawLineNow);
+
+async function drawLineNow(elk: Elk, view: string, graph: Graph, from: Key, to: Key, type: LinkType): Promise<boolean> {
   const facts = useWorkspace.getState().facts;
   const source = graph.nodes.find((n) => n.key === from);
   const target = graph.nodes.find((n) => n.key === to);
@@ -112,16 +115,18 @@ export async function drawLine(elk: Elk, view: string, graph: Graph, from: Key, 
 }
 
 /** Deletes the element `key` in the view shown (the Delete key, the panel's button). */
-export async function deleteShown(graph: Graph, key: Key): Promise<void> {
+export const deleteShown = serial(async (graph: Graph, key: Key): Promise<void> => {
   const view = useSession.getState().activeView;
-  if (view !== null) await deleteElement(remoteElk, view, graph, key);
-}
+  if (view !== null) await deleteElementNow(remoteElk, view, graph, key);
+});
 
 /**
  * Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. Deleting a line
  * to a bus (kind bus) takes its interface out of the segment.
  */
-export async function deleteElement(elk: Elk, view: string, graph: Graph, key: Key): Promise<void> {
+export const deleteElement = serial(deleteElementNow);
+
+async function deleteElementNow(elk: Elk, view: string, graph: Graph, key: Key): Promise<void> {
   const facts = useWorkspace.getState().facts;
   const tap = graph.edges.find((e) => e.key === key && e.type === TAP);
   if (tap) {
@@ -200,7 +205,9 @@ export function tapChoices(graph: Graph, from: Key, to: Key): Tapping | undefine
  * `address` (`ipv6` if it has a `:`, else `ipv4`; none if empty). Nothing moves. Returns whether the
  * line is drawn now (the address is in the segment's networks), or false if nothing could be done.
  */
-export async function drawTap(elk: Elk, graph: Graph, device: Key, iface: string, segment: Key, address = ""): Promise<boolean> {
+export const drawTap = serial(drawTapNow);
+
+async function drawTapNow(elk: Elk, graph: Graph, device: Key, iface: string, segment: Key, address = ""): Promise<boolean> {
   const d = graph.nodes.find((n) => n.key === device);
   const s = graph.nodes.find((n) => n.key === segment);
   if (d?.kind !== "device" || s?.kind !== "segment" || s.id === undefined || iface === "") return false;
@@ -215,20 +222,20 @@ export async function drawTap(elk: Elk, graph: Graph, device: Key, iface: string
  * A new segment (from the panels), in `areas`: it is added to what every bus view draws (not to the
  * regions of diagram views). Returns its id.
  */
-export function newSegment(areas: string[]): string {
+export const newSegment = serial(async (areas: string[]): Promise<string> => {
   const added = addSegment(useWorkspace.getState().facts, areas);
-  useWorkspace.getState().change(added.ops, (vs) =>
+  await commit(added.ops, (vs) =>
     vs.map((v) => (v.kind === "bus" ? { ...v, show: { ...v.show, segments: [...(v.show.segments ?? []), added.id] } } : v)),
   );
   return added.id;
-}
+});
 
 /** Deletes an element from the panels (a segment, a circuit): the facts, and its id in every view's `show`. */
-export function deleteItem(collection: Collection, index: number): void {
+export const deleteItem = serial(async (collection: Collection, index: number): Promise<void> => {
   const { facts } = useWorkspace.getState();
   const also = dropped(facts, collection, index);
-  useWorkspace.getState().change(removeItem(facts, collection, index), (vs) => vs.map(also));
-}
+  await commit(removeItem(facts, collection, index), (vs) => vs.map(also));
+});
 
 const KIND: Partial<Record<Collection, string>> = { areas: "area", devices: "device", clouds: "cloud", segments: "segment" };
 
@@ -237,11 +244,11 @@ const KIND: Partial<Record<Collection, string>> = { areas: "area", devices: "dev
  * ids in its `show`. A "?" / "×" at one of a device's interfaces is named by the device: its cells
  * follow too.
  */
-export function renameElement(collection: Collection, index: number, newId: string): void {
+export const renameElement = serial(async (collection: Collection, index: number, newId: string): Promise<void> => {
   const { facts } = useWorkspace.getState();
   const ops = renameId(facts, collection, index, newId);
   const oldId = uniqueId(facts, collection, index);
-  if (oldId === undefined || oldId === newId) return useWorkspace.getState().change(ops);
+  if (oldId === undefined || oldId === newId) return void (await commit(ops));
   const kind = KIND[collection];
   const rename = (key: Key) => {
     if (key === `${kind}:${oldId}`) return `${kind}:${newId}`;
@@ -249,20 +256,20 @@ export function renameElement(collection: Collection, index: number, newId: stri
     return key;
   };
   const view = (v: View) => renameInShow(kind === undefined ? v : renameCells(v, rename), collection, oldId, newId);
-  useWorkspace.getState().change(ops, (vs) => vs.map(view));
-}
+  await commit(ops, (vs) => vs.map(view));
+});
 
 /** Changes an interface's id: the links' ends, and the cells of the "?" / "×" at it. */
-export function renameIface(device: number, index: number, newId: string): void {
+export const renameIface = serial(async (device: number, index: number, newId: string): Promise<void> => {
   const { facts } = useWorkspace.getState();
   const ops = renameInterface(facts, device, index, newId);
   const d = (facts as { devices?: { id?: unknown; interfaces?: { id?: unknown }[] }[] }).devices?.[device];
   const dev = typeof d?.id === "string" ? d.id : undefined;
   const old = d?.interfaces?.[index]?.id;
-  if (dev === undefined || typeof old !== "string" || old === newId) return useWorkspace.getState().change(ops);
+  if (dev === undefined || typeof old !== "string" || old === newId) return void (await commit(ops));
   const rename = (key: Key) => {
     for (const end of ["unknown", "none"]) if (key === `${end}:${dev}/${old}`) return `${end}:${dev}/${newId}`;
     return key;
   };
-  useWorkspace.getState().change(ops, (vs) => vs.map((v) => renameCells(v, rename)));
-}
+  await commit(ops, (vs) => vs.map((v) => renameCells(v, rename)));
+});

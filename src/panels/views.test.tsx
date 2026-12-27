@@ -28,7 +28,7 @@ const count = (s: string, part: string) => s.split(part).length - 1;
 const tag = (s: string, id: string) => s.match(new RegExp(`<[^>]*data-testid="${id}"[^>]*>`))?.[0] ?? "";
 
 beforeEach(() => {
-  useWorkspace.getState().reset(facts, null, [view("a"), view("b", { show: { exclude: { devices: ["rt"] }, links: ["cable"], segments: ["v20"] } })]);
+  useWorkspace.getState().reset({ text: "", value: facts }, null, [view("a"), view("b", { show: { exclude: { devices: ["rt"] }, links: ["cable"], segments: ["v20"] } })]);
   useSession.getState().clear();
   useSession.getState().setActiveView("b");
 });
@@ -53,14 +53,14 @@ describe("ViewTabs", () => {
   });
 
   it("marks a bus view", () => {
-    useWorkspace.getState().reset(facts, null, [view("a"), view("b", { kind: "bus" })]);
+    useWorkspace.getState().reset({ text: "", value: facts }, null, [view("a"), view("b", { kind: "bus" })]);
     const s = html(<ViewTabs editing={false} />);
     expect(s).toContain('data-testid="view-kind-b"');
     expect(s).not.toContain('data-testid="view-kind-a"');
   });
 
   it("cannot remove the last view", () => {
-    useWorkspace.getState().reset(facts, null, [view("a")]);
+    useWorkspace.getState().reset({ text: "", value: facts }, null, [view("a")]);
     useSession.getState().setActiveView("a");
     expect(html(<ViewTabs editing />)).not.toContain("view-delete");
   });
@@ -89,7 +89,7 @@ describe("SegmentList", () => {
   });
 
   it("chooses the buses in a bus view: no region colours", () => {
-    useWorkspace.getState().reset(facts, null, [view("b", { kind: "bus", show: { segments: ["v10"] } })]);
+    useWorkspace.getState().reset({ text: "", value: facts }, null, [view("b", { kind: "bus", show: { segments: ["v10"] } })]);
     const s = html(<SegmentList editing />);
     expect(s).toContain("表示するバス");
     expect(tag(s, "legend-v10")).toContain('checked=""');
