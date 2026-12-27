@@ -10,7 +10,7 @@ import { toggled, toggledLink, toggledSegment, withFilter } from "./show";
 import { ViewTabs } from "./ViewTabs";
 
 const facts = {
-  drawnw: "0.2.1",
+  drawnw: "0.3.0",
   network: { id: "n" },
   areas: [{ id: "hq" }],
   devices: [{ id: "rt", role: "router", area: "hq" }],

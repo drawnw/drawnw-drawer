@@ -31,7 +31,7 @@ describe("open", () => {
   });
 
   it("tells views by their content and joins them by source, by path in a ZIP", async () => {
-    const view = (title: string, source: string) => `drawnwLayout: "0.2.1"\nsource: ${source}\nkind: diagram\ntitle: ${title}\n`;
+    const view = (title: string, source: string) => `drawnwLayout: "0.3.0"\nsource: ${source}\nkind: diagram\ntitle: ${title}\n`;
     const problems = await openEntries(
       [
         { path: "views/a.yaml", text: view("A", "../net/n.yaml") },
@@ -50,7 +50,7 @@ describe("open", () => {
 
   it("adds views of the drawnw file open", async () => {
     await openEntries([{ path: "n.yaml", text }], core);
-    await openEntries([{ path: "n.v.drawnw-layout.yaml", text: 'drawnwLayout: "0.2.1"\nsource: n.yaml\nkind: diagram\ntitle: V\n' }], core);
+    await openEntries([{ path: "n.v.drawnw-layout.yaml", text: 'drawnwLayout: "0.3.0"\nsource: n.yaml\nkind: diagram\ntitle: V\n' }], core);
     expect(ws().views.map((v) => v.title)).toEqual(["サンプル社ネットワーク", "V"]);
   });
 
@@ -70,8 +70,8 @@ describe("save", () => {
   });
 
   it("writes no cell for the frame of devices without an area, and takes an area \"?\" for an area", async () => {
-    const facts = { drawnw: "0.2.1", network: { id: "n" }, areas: [{ id: "?" }], devices: [{ id: "d1", area: "?" }, { id: "d2" }] };
-    const yaml = `drawnw: "0.2.1"\nnetwork: { id: n }\nareas:\n  - id: "?"\ndevices:\n  - { id: d1, area: "?" }\n  - { id: d2 }\n`;
+    const facts = { drawnw: "0.3.0", network: { id: "n" }, areas: [{ id: "?" }], devices: [{ id: "d1", area: "?" }, { id: "d2" }] };
+    const yaml = `drawnw: "0.3.0"\nnetwork: { id: n }\nareas:\n  - id: "?"\ndevices:\n  - { id: d1, area: "?" }\n  - { id: d2 }\n`;
     expect(await openEntries([{ path: "n.yaml", text: yaml }], core)).toEqual([]);
     expect(ws().facts).toEqual(facts);
     const view = (await filesToSave(elk))[1]!.text;

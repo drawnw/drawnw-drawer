@@ -6,8 +6,8 @@ import { changedViews, factsUnchanged, isDirty, redoStep, undoStep, useWorkspace
 
 const ws = () => useWorkspace.getState();
 const view = (id: string, title = id): View => ({ id, drawnwLayout: "0.1.0", source: "n.drawnw.yaml", kind: "diagram", title, show: {}, cells: [] });
-const facts = { drawnw: "0.2.1", network: { id: "n" } };
-const source = { name: "n.drawnw.yaml", text: 'drawnw: "0.2.1"\nnetwork: { id: n }\n', value: facts, hasComments: false };
+const facts = { drawnw: "0.3.0", network: { id: "n" } };
+const source = { name: "n.drawnw.yaml", text: 'drawnw: "0.3.0"\nnetwork: { id: n }\n', value: facts, hasComments: false };
 const withCell = (v: View, key: string): View => ({ ...v, cells: [...v.cells, { key, cell: { row: 0, column: 0 } }] });
 
 beforeEach(() => {

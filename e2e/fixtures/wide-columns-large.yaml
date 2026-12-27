@@ -1,4 +1,4 @@
-drawnw: "0.2.1"
+drawnw: "0.3.0"
 network:
   id: wide-columns-large
   name: 列幅の確認用 (大きめ)

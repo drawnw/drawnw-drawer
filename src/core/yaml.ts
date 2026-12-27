@@ -81,7 +81,7 @@ export function toYaml(value: unknown): string {
     // A blank line before each top-level collection, as in the spec's examples.
     for (const pair of doc.contents.items as Pair[]) {
       if (isSeq(pair.value) && isScalar(pair.key)) pair.key.spaceBefore = true;
-      // The version is quoted, as in the spec's examples (`0.2.1` alone is a string too, `0.2` is not).
+      // The version is quoted, as in the spec's examples (`0.3.0` alone is a string too, `0.3` is not).
       if (keyOf(pair) === "drawnw" && isScalar(pair.value) && typeof pair.value.value === "string") pair.value.type = "QUOTE_DOUBLE";
     }
   }
