@@ -1,0 +1,8 @@
+// Cloudflare Workers: serve the built site (dist/) as static assets.
+// `previews` (may be empty) lets Workers Builds make a Preview of each branch (`wrangler preview`).
+{
+  "name": "drawnw-drawer",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "previews": {}
+}
