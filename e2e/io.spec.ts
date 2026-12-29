@@ -113,6 +113,40 @@ test("writes a changed file at once, keeping its comments and layout", async ({ 
   expect(yaml).toContain("# 仕様");
 });
 
+test("writes a view file keeping its comments, after the view changed", async ({ page }) => {
+  const view = [
+    'drawnwLayout: "0.3.0"',
+    "# 本社だけを描く",
+    "source: reference_example.yaml",
+    "kind: diagram",
+    "title: 本社",
+    "show:",
+    "  include: { areas: [hq] }  # 本社",
+    "layout:",
+    "  # ルーターは左上",
+    "  - { device: hq-rt01, row: 0, column: 0 }",
+    "",
+  ].join("\n");
+  await page.goto("/");
+  await page.getByTestId("open-input").setInputFiles([
+    { name: "reference_example.yaml", mimeType: "text/yaml", buffer: readFileSync(REFERENCE) },
+    { name: "hq.drawnw-layout.yaml", mimeType: "text/yaml", buffer: Buffer.from(view) },
+  ]);
+  await expect(node(page, "device:hq-rt01")).toBeVisible();
+  // The view changes: a device dragged one row down, as the drag tests do it.
+  const box = (await settledBox(page, "device:hq-rt01"))!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 5, box.y + box.height / 2 + 5, { steps: 2 });
+  await page.mouse.up();
+
+  const written = (await files(page)).find((f) => f.path.endsWith(".drawnw-layout.yaml"))!.text;
+  expect(written).toContain("# 本社だけを描く\n");
+  expect(written).toContain("  include: { areas: [hq] }  # 本社\n");
+  expect(written).toContain("layout:\n  # ルーターは左上\n  - { device: hq-rt01, ");
+  expect(written).toContain("source: サンプル社ネットワーク.drawnw.yaml\n");
+});
+
 test("undo and redo with the keyboard", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("part-area").click();

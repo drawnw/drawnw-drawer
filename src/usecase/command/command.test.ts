@@ -227,13 +227,11 @@ describe("edit", () => {
   });
 
   it("renames the cell of a ? at a renamed interface", async () => {
-    const devices = (reference as { devices: { id: string; interfaces?: { id: string }[] }[] }).devices;
-    const d = devices.findIndex((x) => (x.interfaces?.length ?? 0) > 0);
-    const dev = devices[d]!.id;
-    const iface = devices[d]!.interfaces![0]!.id;
-    ws().reset(ref, source, [view("a", { cells: [{ key: `unknown:${dev}/${iface}`, cell: { row: 0, column: 0 } }] })]);
-    await renameIface(d, 0, "zz");
-    expect(shown().cells[0]!.key).toBe(`unknown:${dev}/zz`);
+    const text = 'drawnw: "0.3.0"\nnetwork: { id: n }\ndevices:\n  - id: d\n    interfaces:\n      - id: e0\nlinks:\n  - type: cable\n    endpoints:\n      - { device: d, interface: e0 }\n      - { unknown: true }\n';
+    ws().reset({ text, value: parse(text).value }, source, [view("a", { cells: [{ key: "unknown:d/e0", cell: { row: 0, column: 0 } }] })]);
+    await renameIface(0, 0, "zz");
+    expect(shown().cells[0]!.key).toBe("unknown:d/zz");
+    expect(shown().file!.text).toContain("{ unknown: { device: d, interface: zz }, row: 0, column: 0 }");
   });
 });
 

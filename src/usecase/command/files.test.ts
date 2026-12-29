@@ -20,8 +20,8 @@ const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "
 const text = readFileSync(join(FIXTURES, "valid/reference_example.yaml"), "utf8");
 const core = async (t: string) => parse(t);
 const ws = () => useWorkspace.getState();
-// Views as they are kept (their ids are not saved; their source is the name written under).
-const strip = <T extends { id: string; cells: unknown; source: string }>(vs: T[]) => vs.map((v) => ({ ...v, id: undefined, cells: undefined, source: undefined }));
+// Views as they are kept (their ids are not saved; their source is the name written under; their files are as written).
+const strip = <T extends { id: string; cells: unknown; source: string }>(vs: T[]) => vs.map((v) => ({ ...v, id: undefined, cells: undefined, source: undefined, file: undefined }));
 
 beforeEach(() => newWorkspace());
 

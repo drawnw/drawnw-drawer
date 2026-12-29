@@ -1,5 +1,4 @@
 // Opening and saving: the drawnw file and its views, as separate files or in a ZIP.
-import { parse as parseYaml } from "yaml";
 import type { ParseResult } from "@drawnw/core";
 import type { Key } from "@/shared/board";
 import type { View } from "@/shared/view";
@@ -8,13 +7,12 @@ import { downloadEach, downloadZip, type Entry, readFiles } from "@/io/entries";
 import type { Elk } from "@/layout/frames";
 import { emptyDocument, emptyText, isObject, labelOf, str } from "@/model/draft";
 import { isViewValue, newView, readView } from "@/view/read";
-import { writeView } from "@/view/write";
 import { looseOf, useSession } from "@/store/session";
 import { useWorkspace, type WorkspaceState } from "@/store/workspace";
 import { planOf } from "../scene";
 import { isLooseKey } from "./cells";
 import { coreTaps } from "./addresses";
-import { serial } from "./commit";
+import { serial, writeView } from "./commit";
 import { nextViewId } from "./views";
 
 /** How long the name part of a drawnw file's name may be, in UTF-8 bytes (view files add their title to it). */
@@ -75,35 +73,29 @@ function defaultTitle(facts: unknown): string {
 }
 
 /**
- * Opens files: a file with `drawnwLayout` at the top is a view, else a drawnw file
- * (parsed by `parse`). Views go with the drawnw file their `source` names; views opened without a
+ * Opens files, each read by `parse` (drawnw-core): a file with `drawnwLayout` at the top is a view,
+ * else a drawnw file. Views go with the drawnw file their `source` names; views opened without a
  * drawnw file go with the one open, when it is the one they name. A drawnw file opened without
  * views gets a view of everything. Returns the files not used.
  */
 export async function openEntries(entries: readonly Entry[], parse: (text: string) => Promise<ParseResult>): Promise<Problem[]> {
   const problems: Problem[] = [];
-  const views: { path: string; value: unknown }[] = [];
+  const views: { path: string; text: string; value: unknown }[] = [];
   let facts: { path: string; text: string; result: ParseResult } | undefined;
 
   for (const e of entries) {
-    let value: unknown;
-    try {
-      value = parseYaml(e.text);
-    } catch {
-      value = undefined;
-    }
-    if (isViewValue(value)) {
-      views.push({ path: e.path, value });
-      continue;
-    }
-    if (facts) {
-      problems.push({ path: e.path, reason: "extra" });
-      continue;
-    }
     const result = await parse(e.text);
     if (!result.ok) {
       const d = result.diagnostics[0];
       problems.push({ path: e.path, reason: "unreadable", message: d ? `${d.span ? `${d.span.start.line}: ` : ""}${d.message}` : "" });
+      continue;
+    }
+    if (isViewValue(result.value)) {
+      views.push({ path: e.path, text: e.text, value: result.value });
+      continue;
+    }
+    if (facts) {
+      problems.push({ path: e.path, reason: "extra" });
       continue;
     }
     facts = { path: e.path, text: e.text, result };
@@ -118,7 +110,7 @@ export async function openEntries(entries: readonly Entry[], parse: (text: strin
     const added: View[] = [];
     for (const v of views) {
       const source = str((v.value as Record<string, unknown>).source) ?? "";
-      if (names.some((n) => sourceIs(v.path, source, n))) added.push(readView(v.value, nextViewId([...ws.views, ...added])));
+      if (names.some((n) => sourceIs(v.path, source, n))) added.push(readView(v.value, nextViewId([...ws.views, ...added]), v.text));
       else problems.push({ path: v.path, reason: "noSource" });
     }
     if (added.length > 0) {
@@ -130,7 +122,7 @@ export async function openEntries(entries: readonly Entry[], parse: (text: strin
 
   const opened: View[] = [];
   for (const v of views) {
-    if (sourceIs(v.path, str((v.value as Record<string, unknown>).source) ?? "", facts.path)) opened.push(readView(v.value, nextViewId(opened)));
+    if (sourceIs(v.path, str((v.value as Record<string, unknown>).source) ?? "", facts.path)) opened.push(readView(v.value, nextViewId(opened), v.text));
     else problems.push({ path: v.path, reason: "noSource" });
   }
   const name = baseOf(facts.path);
@@ -174,7 +166,8 @@ export interface ViewFile extends Entry {
 /**
  * The view files to write: every view, with the cell of every element (frames
  * arranged automatically too). Cells of elements not drawn are kept; those of elements no longer
- * there are dropped. Named `<drawnw file>.<title>.drawnw-layout.yaml`.
+ * there are dropped. Each is its file with what changed applied (comments kept). Named
+ * `<drawnw file>.<title>.drawnw-layout.yaml`.
  */
 export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
   const s = useWorkspace.getState();
@@ -194,7 +187,8 @@ export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
     let path = `${stem}.${safe(view.title)}.drawnw-layout.yaml`;
     for (let n = 2; used.has(path); n++) path = `${stem}.${safe(view.title)} ${n}.drawnw-layout.yaml`;
     used.add(path);
-    out.push({ view: view.id, path, text: writeView({ ...view, source: name, cells }, s.facts) });
+    const written = await writeView({ ...view, source: name, cells }, s.facts);
+    out.push({ view: view.id, path, text: written.file!.text });
   }
   return out;
 }

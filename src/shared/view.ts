@@ -20,9 +20,21 @@ export interface Show {
   links?: LinkType[];
 }
 
+/** A view's file as read or last written: its text (comments kept) and the value read from it. */
+export interface ViewFile {
+  text: string;
+  value: unknown;
+}
+
 export interface View {
   /** Tells views apart in the drawer (not saved). */
   id: string;
+  /**
+   * The file the view was read from or last written to; none for a view not written yet. The
+   * fields below are the view as it is: what differs from the file is written to it as DocOps
+   * (view/ops.ts) by drawnw-core, which keeps its comments.
+   */
+  file?: ViewFile;
   drawnwLayout: string;
   source: string;
   kind: string;

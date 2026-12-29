@@ -1,8 +1,19 @@
+import { applyEdits, parse as coreParse } from "@drawnw/core";
 import { describe, expect, it } from "vitest";
-import { parse } from "yaml";
+import type { View } from "@/shared/view";
 import { keyOfRef, refOfKey } from "./cells";
+import { blankFile, viewOps } from "./ops";
 import { isViewValue, newView, readView } from "./read";
-import { writeView } from "./write";
+
+const parse = (text: string) => coreParse(text).value;
+/** A view read from its text (as opened). */
+const opened = (text: string, id = "v1") => readView(parse(text), id, text);
+/** The view's file with what the view says applied by drawnw-core (as written). */
+function write(view: View, facts: unknown): string {
+  const r = applyEdits((view.file ?? blankFile()).text, viewOps(view, facts));
+  if (!r.ok) throw new Error(JSON.stringify(r.diagnostics));
+  return r.src;
+}
 
 // The example of spec layout/reference.md.
 const EXAMPLE = `drawnwLayout: "0.3.0"
@@ -42,7 +53,8 @@ describe("reading a view", () => {
   });
 
   it("reads the items, the show and the cells by key", () => {
-    const view = readView(parse(EXAMPLE), "v1");
+    const view = opened(EXAMPLE);
+    expect(view.file?.text).toBe(EXAMPLE);
     expect(view).toMatchObject({ id: "v1", drawnwLayout: "0.3.0", source: "network.drawnw.yaml", kind: "diagram", title: "本社 物理構成図" });
     expect(view.show).toEqual({ include: { areas: ["hq"] }, exclude: { roles: ["client"] }, segments: ["hq-staff"], links: ["cable", "carrier"] });
     expect(view.cells.map((c) => [c.key, c.cell.row, c.cell.column])).toEqual([
@@ -84,19 +96,52 @@ describe("reading a view", () => {
 });
 
 describe("writing a view", () => {
-  it("writes the spec's example back as it was", () => {
-    const view = readView(parse(EXAMPLE), "v1");
-    expect(writeView(view, FACTS)).toBe(EXAMPLE);
+  it("leaves the spec's example as it was when nothing changed", () => {
+    const view = opened(EXAMPLE);
+    expect(viewOps(view, FACTS)).toEqual([]);
+    expect(write(view, FACTS)).toBe(EXAMPLE);
   });
 
-  it("round-trips", () => {
-    const view = readView(parse(EXAMPLE), "v1");
-    expect(readView(parse(writeView(view, FACTS)), "v1")).toEqual(view);
+  it("writes a new view as the spec's example, and reads it back the same", () => {
+    const view = { ...opened(EXAMPLE), file: undefined };
+    expect(write(view, FACTS)).toBe(EXAMPLE);
+    expect(readView(parse(write(view, FACTS)), "v1")).toEqual(view);
   });
 
   it("leaves out an empty show, no layout, and cells it cannot name", () => {
     const view = { ...newView("v", "network.drawnw.yaml", "空の図"), cells: [{ key: "device@3", cell: { row: 0, column: 0 } }] };
-    expect(writeView(view, {})).toBe('drawnwLayout: "0.3.0"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
+    expect(write(view, {})).toBe('drawnwLayout: "0.3.0"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
+  });
+
+  const COMMENTED = EXAMPLE.replace("layout:\n", "# 置き場所\nlayout:\n").replace("{ device: hq-rt01, row: 0, column: 0 }", "{ device: hq-rt01, row: 0, column: 0 }  # ルーター");
+
+  it("changes a cell moved in place, keeping the comments", () => {
+    const view = opened(COMMENTED);
+    const cells = view.cells.map((c) => (c.key === "device:hq-core01" ? { ...c, cell: { row: 2, column: 1 } } : c));
+    expect(write({ ...view, cells }, FACTS)).toBe(COMMENTED.replace("{ device: hq-core01, row: 1, column: 0 }", "{ device: hq-core01, row: 2, column: 1 }"));
+  });
+
+  it("renames a cell's element in its place, and adds new cells at the end", () => {
+    const view = opened(COMMENTED);
+    const cells = [...view.cells.map((c) => (c.key === "device:hq-rt01" ? { ...c, key: "device:tokyo-rt01" } : c)), { key: "cloud:inet", cell: { row: 0, column: 1 } }];
+    expect(write({ ...view, cells }, FACTS)).toBe(
+      COMMENTED.replace("{ device: hq-rt01, row: 0, column: 0 }", "{ device: tokyo-rt01, row: 0, column: 0 }") + "  - { cloud: inet, row: 0, column: 1 }\n",
+    );
+  });
+
+  it("removes cells of elements gone, and changes only the lists of show that changed", () => {
+    const view = opened(COMMENTED);
+    const cells = view.cells.filter((c) => c.key !== "area:hq-3f");
+    const show = { ...view.show, include: { areas: ["hq", "br01"] }, links: undefined };
+    const out = write({ ...view, cells, show }, FACTS);
+    expect(out).toBe(
+      COMMENTED.replace("  - { area: hq-3f, row: 1, column: 0 }\n", "").replace("include: { areas: [ hq ] }", "include: { areas: [ hq, br01 ] }").replace("  links: [ cable, carrier ]\n", ""),
+    );
+  });
+
+  it("keeps the version of the file", () => {
+    const old = EXAMPLE.replace('"0.3.0"', '"0.3.7"');
+    expect(write({ ...opened(old), title: "T" }, FACTS)).toBe(old.replace("title: 本社 物理構成図", "title: T"));
   });
 });
 
@@ -116,16 +161,11 @@ layout:
 `;
 
 describe("a bus view", () => {
-  it("reads segments by key and writes the spec's example back as it was", () => {
+  it("reads segments by key and writes the spec's example as it is", () => {
     const view = readView(parse(BUS), "b");
     expect(view.kind).toBe("bus");
     expect(view.cells.map((c) => c.key)).toEqual(["device:hq-rt01", "segment:hq-staff", "device:hq-core01", "segment:hq-guest"]);
-    expect(writeView(view, {})).toBe(BUS);
-  });
-
-  it("writes the version the drawer writes, whatever the file had", () => {
-    const view = readView(parse(BUS.replace('"0.3.0"', '"0.2.0"')), "b");
-    expect(writeView(view, {})).toBe(BUS);
+    expect(write(view, {})).toBe(BUS);
   });
 
   it("makes a new view of a kind, with what it shows", () => {

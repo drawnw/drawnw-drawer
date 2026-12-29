@@ -16,7 +16,7 @@ const LINK_TYPES: readonly LinkType[] = ["cable", "wireless", "carrier"];
 const isIndex = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 const strings = (v: unknown) => [...new Set(arr(v).flatMap((s) => (str(s) !== undefined ? [s as string] : [])))];
 
-function readFilter(v: unknown): Filter | undefined {
+export function readFilter(v: unknown): Filter | undefined {
   if (!isObject(v)) return undefined;
   const f: Filter = {};
   for (const k of ["roles", "areas", "devices", "clouds"] as const) {
@@ -25,7 +25,7 @@ function readFilter(v: unknown): Filter | undefined {
   return f;
 }
 
-function readShow(v: unknown): Show {
+export function readShow(v: unknown): Show {
   if (!isObject(v)) return {};
   const show: Show = {};
   const include = readFilter(v.include);
@@ -37,8 +37,8 @@ function readShow(v: unknown): Show {
   return show;
 }
 
-/** The view in a drawnw-layout file's value. `id` tells views apart in the drawer. */
-export function readView(value: unknown, id: string): View {
+/** The view in a drawnw-layout file's value (with its text, if known). `id` tells views apart in the drawer. */
+export function readView(value: unknown, id: string, text?: string): View {
   const v = isObject(value) ? value : {};
   const cells = arr(v.layout).flatMap((c) => {
     const key = keyOfRef(c);
@@ -46,6 +46,7 @@ export function readView(value: unknown, id: string): View {
   });
   return {
     id,
+    ...(text !== undefined ? { file: { text, value } } : {}),
     drawnwLayout: str(v.drawnwLayout) ?? LAYOUT_VERSION,
     source: str(v.source) ?? "",
     kind: str(v.kind) ?? "diagram",
