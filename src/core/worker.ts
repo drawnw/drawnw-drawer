@@ -8,6 +8,7 @@ const api: CoreApi = {
   version: () => core.version(),
   parse: (src, lang) => core.parse(src, lang),
   check: (src, lang) => core.check(src, lang),
+  applyEdits: (src, edits, lang) => core.applyEdits(src, edits, lang),
 };
 
 self.onmessage = async (e: MessageEvent<Request>) => {

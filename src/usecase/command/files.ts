@@ -3,17 +3,17 @@ import { parse as parseYaml } from "yaml";
 import type { ParseResult } from "@drawnw/core";
 import type { Key } from "@/shared/board";
 import type { View } from "@/shared/view";
-import { toYaml } from "@/core/yaml";
 import { coreClient } from "@/core/client";
 import { downloadEach, downloadZip, type Entry, readFiles } from "@/io/entries";
 import type { Elk } from "@/layout/frames";
-import { emptyDocument, isObject, labelOf, str } from "@/model/draft";
+import { emptyDocument, emptyText, isObject, labelOf, str } from "@/model/draft";
 import { isViewValue, newView, readView } from "@/view/read";
 import { writeView } from "@/view/write";
 import { looseOf, useSession } from "@/store/session";
-import { factsUnchanged, type Source, useWorkspace, type WorkspaceState } from "@/store/workspace";
+import { useWorkspace, type WorkspaceState } from "@/store/workspace";
 import { planOf } from "../scene";
 import { isLooseKey } from "./cells";
+import { serial } from "./commit";
 import { nextViewId } from "./views";
 
 /** How long the name part of a drawnw file's name may be, in UTF-8 bytes (view files add their title to it). */
@@ -121,7 +121,7 @@ export async function openEntries(entries: readonly Entry[], parse: (text: strin
       else problems.push({ path: v.path, reason: "noSource" });
     }
     if (added.length > 0) {
-      ws.change([], (vs) => [...vs, ...added]);
+      ws.update(null, (vs) => [...vs, ...added]);
       session.setActiveView(added[0]!.id);
     }
     return problems;
@@ -135,40 +135,30 @@ export async function openEntries(entries: readonly Entry[], parse: (text: strin
   const name = baseOf(facts.path);
   const value = facts.result.value;
   if (opened.length === 0) opened.push(newView(nextViewId([]), name, defaultTitle(value)));
-  const source: Source = { name, text: facts.text, value, hasComments: facts.result.hasComments };
-  ws.reset(value, source, opened);
+  ws.reset({ text: facts.text, value }, { name }, opened);
   session.clear();
   session.setActiveView(opened[0]!.id);
   return problems;
 }
 
-/** Opens files chosen or dropped (ZIPs too), parsing drawnw files in the core worker. */
-export async function openFiles(files: readonly File[]): Promise<Problem[]> {
+/** Opens files chosen or dropped (ZIPs too), parsing drawnw files in the core worker. After any command still running. */
+export const openFiles = serial(async (files: readonly File[]): Promise<Problem[]> => {
   return openEntries(await readFiles(files), (text) => coreClient().call("parse", text, navigator.language));
-}
+});
 
-/**
- * The drawnw file's text as it would be written: the file opened while its content is unchanged
- * (so comments and formatting survive), else written from the facts.
- */
-export function factsText(s: Pick<WorkspaceState, "facts" | "source">): string {
-  return s.source && factsUnchanged(s) ? s.source.text : toYaml(s.facts);
+/** The drawnw file's text as it is written: edits keep its comments and formatting (design.md §4.1). */
+export function factsText(s: Pick<WorkspaceState, "text">): string {
+  return s.text;
 }
 
 /** Starts a new drawnw file, with a view of everything. */
 export function newWorkspace(): void {
   const facts = emptyDocument();
   const view = newView(nextViewId([]), fileNameOf(facts), defaultTitle(facts));
-  useWorkspace.getState().reset(facts, null, [view]);
+  useWorkspace.getState().reset({ text: emptyText(), value: facts }, null, [view]);
   const session = useSession.getState();
   session.clear();
   session.setActiveView(view.id);
-}
-
-/** Writing will lose the comments of the drawnw file opened. */
-export function losesComments(): boolean {
-  const s = useWorkspace.getState();
-  return s.source !== null && s.source.hasComments && !factsUnchanged(s);
 }
 
 /** The drawnw file's name without `.drawnw.yaml` / `.yaml` / `.yml`. */
@@ -208,20 +198,17 @@ export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
   return out;
 }
 
-/**
- * The files to write: the drawnw file (as opened while its content is unchanged)
- * and every view (`viewFiles`).
- */
+/** The files to write: the drawnw file and every view (`viewFiles`). */
 export async function filesToSave(elk: Elk): Promise<Entry[]> {
   const s = useWorkspace.getState();
   const views = await viewFiles(elk);
   return [{ path: fileNameOf(s.facts), text: factsText(s) }, ...views.map(({ path, text }) => ({ path, text }))];
 }
 
-/** Saves: each file downloaded in turn, or all in one ZIP. No question is asked. */
-export async function save(elk: Elk, how: "each" | "zip"): Promise<void> {
+/** Saves: each file downloaded in turn, or all in one ZIP. No question is asked. After any command still running. */
+export const save = serial(async (elk: Elk, how: "each" | "zip"): Promise<void> => {
   const files = await filesToSave(elk);
   if (how === "zip") downloadZip(`${stemOf(files[0]!.path)}.zip`, files);
   else downloadEach(files);
   useWorkspace.getState().markSaved();
-}
+});

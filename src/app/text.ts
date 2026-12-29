@@ -22,8 +22,6 @@ export const T = {
   exportZip: "ZIP",
   exportZipTitle: "drawnw ファイルとすべての図を 1 つの ZIP に書き出す",
   exportFailed: "書き出せません",
-  commentsLostTitle: "コメントが消えます",
-  commentsLost: "読み込んだ YAML にはコメントがあります。内容を変更したため、書き出すファイルにはコメントが残りません。書き出しますか？",
   undo: "取り消し",
   redo: "やり直し",
   edit: "編集",

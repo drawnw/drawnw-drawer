@@ -45,6 +45,11 @@ export function emptyDocument(id = "network"): Draft {
   return { drawnw: "0.3.0", network: { id } };
 }
 
+/** The text of `emptyDocument()`, as the reference writes it. */
+export function emptyText(): string {
+  return 'drawnw: "0.3.0"\nnetwork:\n  id: network\n';
+}
+
 /** What to call an item on screen: its name, else its id. */
 export function labelOf(item: unknown): string | undefined {
   return isObject(item) ? (str(item.name) ?? str(item.id)) : undefined;

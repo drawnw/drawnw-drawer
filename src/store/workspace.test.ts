@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { View } from "@/shared/view";
-import { addArea } from "@/model/ops";
 import { looseOf, useSession } from "./session";
-import { changedViews, factsUnchanged, isDirty, redoStep, undoStep, useWorkspace } from "./workspace";
+import { changedViews, isDirty, redoStep, UNDO_LIMIT, undoStep, useWorkspace } from "./workspace";
 
 const ws = () => useWorkspace.getState();
 const view = (id: string, title = id): View => ({ id, drawnwLayout: "0.1.0", source: "n.drawnw.yaml", kind: "diagram", title, show: {}, cells: [] });
-const facts = { drawnw: "0.3.0", network: { id: "n" } };
-const source = { name: "n.drawnw.yaml", text: 'drawnw: "0.3.0"\nnetwork: { id: n }\n', value: facts, hasComments: false };
+const facts = { text: 'drawnw: "0.3.0"\nnetwork: { id: n }\n', value: { drawnw: "0.3.0", network: { id: "n" } } };
+// What drawnw-core would return for an edit (the store does not read the text itself).
+const withArea = { text: `${facts.text}areas:\n  - id: area-1\n`, value: { ...facts.value, areas: [{ id: "area-1" }] } };
+const source = { name: "n.drawnw.yaml" };
 const withCell = (v: View, key: string): View => ({ ...v, cells: [...v.cells, { key, cell: { row: 0, column: 0 } }] });
 
 beforeEach(() => {
@@ -16,19 +17,22 @@ beforeEach(() => {
 });
 
 describe("workspace", () => {
-  it("changes the facts and the views in one step, and undoes them together", () => {
-    ws().change(addArea(ws().facts).ops, (vs) => vs.map((v) => withCell(v, "area:area-1")));
-    expect(ws().facts).toMatchObject({ areas: [{ id: "area-1" }] });
+  it("changes the facts (text and value) and the views in one step, and undoes them together", () => {
+    ws().update(withArea, (vs) => vs.map((v) => withCell(v, "area:area-1")));
+    expect(ws().text).toBe(withArea.text);
+    expect(ws().facts).toEqual(withArea.value);
     expect(ws().views.map((v) => v.cells.length)).toEqual([1, 1]);
     expect(undoStep()).toEqual(["a", "b"]);
-    expect(ws().facts).toEqual(facts);
+    expect(ws().text).toBe(facts.text);
+    expect(ws().facts).toEqual(facts.value);
     expect(ws().views.map((v) => v.cells.length)).toEqual([0, 0]);
     expect(redoStep()).toEqual(["a", "b"]);
+    expect(ws().text).toBe(withArea.text);
   });
 
   it("tells which views an undone step changed, and none for the facts only", () => {
-    ws().change([], (vs) => vs.map((v) => (v.id === "b" ? withCell(v, "device:x") : v)));
-    ws().change(addArea(ws().facts).ops);
+    ws().update(null, (vs) => vs.map((v) => (v.id === "b" ? withCell(v, "device:x") : v)));
+    ws().update(withArea);
     expect(undoStep()).toEqual([]);
     expect(undoStep()).toEqual(["b"]);
   });
@@ -41,20 +45,25 @@ describe("workspace", () => {
   });
 
   it("starts over with no history", () => {
-    ws().change(addArea(ws().facts).ops);
+    ws().update(withArea);
     ws().reset(facts, source, [view("a")]);
     expect(useWorkspace.temporal.getState().pastStates).toHaveLength(0);
   });
 
-  it("knows unsaved changes, and facts still as loaded", () => {
+  it("keeps the last 100 steps", () => {
+    for (let i = 0; i < UNDO_LIMIT + 5; i++) ws().update({ text: `${facts.text}# ${i}\n`, value: facts.value });
+    expect(useWorkspace.temporal.getState().pastStates).toHaveLength(UNDO_LIMIT);
+  });
+
+  it("knows unsaved changes by the text and the views", () => {
     expect(isDirty(ws())).toBe(false);
-    ws().change([], (vs) => vs.map((v) => ({ ...v, title: "x" })));
+    ws().update(null, (vs) => vs.map((v) => ({ ...v, title: "x" })));
     expect(isDirty(ws())).toBe(true);
-    expect(factsUnchanged(ws())).toBe(true);
     ws().markSaved();
     expect(isDirty(ws())).toBe(false);
-    ws().change(addArea(ws().facts).ops);
-    expect(factsUnchanged(ws())).toBe(false);
+    // Only a comment changed: the value is the same, the file is not.
+    ws().update({ text: `${facts.text}# note\n`, value: facts.value });
+    expect(isDirty(ws())).toBe(true);
   });
 });
 

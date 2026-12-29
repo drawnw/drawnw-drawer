@@ -9,7 +9,7 @@ const PART_MARK: Record<Exclude<Part["kind"], "device">, string> = { area: "▭"
 /** Adds a part to the view shown by a click, and selects it. */
 function add(part: Part) {
   const view = useSession.getState().activeView;
-  if (view !== null) useUiStore.getState().select(placePart(view, part));
+  if (view !== null) void placePart(view, part).then((key) => useUiStore.getState().select(key));
 }
 
 /** The parts list: drag a part onto the canvas, or click to add it. */

@@ -18,6 +18,7 @@ import { useDiagnosticsStore } from "@/store/diagnostics";
 import { useSession } from "@/store/session";
 import { type Mode, useUiStore } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
+import { idle } from "@/usecase/command/commit";
 import { factsText, filesToSave, newWorkspace } from "@/usecase/command/files";
 import { redo, undo } from "@/usecase/command/views";
 import { remoteElk } from "@/usecase/scene";
@@ -162,10 +163,11 @@ function Workspace() {
   );
 }
 
-// For tests and debugging in the browser console: the files that would be written.
+// For tests and debugging in the browser console: the files that would be written, once the
+// commands started have finished (edits are applied by the core worker).
 (window as unknown as { __drawnw: unknown }).__drawnw = {
-  yaml: () => factsText(useWorkspace.getState()),
-  files: () => filesToSave(remoteElk),
+  yaml: async () => (await idle(), factsText(useWorkspace.getState())),
+  files: async () => (await idle(), filesToSave(remoteElk)),
 };
 
 export function App() {

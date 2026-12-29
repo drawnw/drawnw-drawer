@@ -34,10 +34,30 @@ export function createCoreClient(worker: WorkerLike): CoreClient {
 
 let shared: CoreClient | undefined;
 
-/** The app-wide client, backed by one core worker started on first use. */
+/**
+ * The app-wide client, backed by one core worker started on first use. Where there are no
+ * workers (unit tests under Node.js), @drawnw/core runs in the same thread (its Node.js build needs no init).
+ */
 export function coreClient(): CoreClient {
-  shared ??= createCoreClient(
-    new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike,
-  );
+  shared ??=
+    typeof Worker === "undefined"
+      ? inProcess()
+      : createCoreClient(new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }) as unknown as WorkerLike);
   return shared;
+}
+
+function inProcess(): CoreClient {
+  const core = import("@drawnw/core");
+  return {
+    async call(method, ...args) {
+      const c = await core;
+      const api: CoreApi = {
+        version: () => c.version(),
+        parse: (src, lang) => c.parse(src, lang),
+        check: (src, lang) => c.check(src, lang),
+        applyEdits: (src, edits, lang) => c.applyEdits(src, edits, lang),
+      };
+      return (api[method] as (...a: unknown[]) => never)(...args);
+    },
+  };
 }
