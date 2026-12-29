@@ -44,3 +44,12 @@ test("port names do not overlap, however long and however many", async ({ page }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) expect(overlap(boxes[i]!, boxes[j]!), JSON.stringify([boxes[i], boxes[j]])).toBe(false);
   await page.screenshot({ path: "test-results/long-names.png" });
 });
+
+test("reports a file that uses YAML anchors and aliases (spec ADR-0006)", async ({ page }) => {
+  await page.goto("/");
+  const text = 'drawnw: "0.3.0"\nnetwork: &n { id: t }\n';
+  await page.getByTestId("open-input").setInputFiles({ name: "anchors.yaml", mimeType: "text/yaml", buffer: Buffer.from(text) });
+  await expect(page.getByTestId("notice")).toContainText("anchors.yaml を読み込めません");
+  // The message is in the browser's language (English here).
+  await expect(page.getByTestId("notice")).toContainText("anchors (&) and aliases (*) cannot be used");
+});

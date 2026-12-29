@@ -41,7 +41,7 @@ describe("building a document", () => {
     step(setField(doc, ["links", 1, "circuit"], k.id));
 
     expect(doc).toEqual({
-      drawnw: "0.2.1",
+      drawnw: "0.3.0",
       network: { id: "t" },
       areas: [{ id: "area-1" }],
       devices: [

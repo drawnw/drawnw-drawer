@@ -5,7 +5,7 @@ import { isViewValue, newView, readView } from "./read";
 import { writeView } from "./write";
 
 // The example of spec layout/reference.md.
-const EXAMPLE = `drawnwLayout: "0.2.1"
+const EXAMPLE = `drawnwLayout: "0.3.0"
 source: network.drawnw.yaml
 kind: diagram
 title: 本社 物理構成図
@@ -37,13 +37,13 @@ const FACTS = {
 describe("reading a view", () => {
   it("tells a view file by drawnwLayout at the top", () => {
     expect(isViewValue(parse(EXAMPLE))).toBe(true);
-    expect(isViewValue({ drawnw: "0.2.1", network: { id: "n" } })).toBe(false);
+    expect(isViewValue({ drawnw: "0.3.0", network: { id: "n" } })).toBe(false);
     expect(isViewValue("text")).toBe(false);
   });
 
   it("reads the items, the show and the cells by key", () => {
     const view = readView(parse(EXAMPLE), "v1");
-    expect(view).toMatchObject({ id: "v1", drawnwLayout: "0.2.1", source: "network.drawnw.yaml", kind: "diagram", title: "本社 物理構成図" });
+    expect(view).toMatchObject({ id: "v1", drawnwLayout: "0.3.0", source: "network.drawnw.yaml", kind: "diagram", title: "本社 物理構成図" });
     expect(view.show).toEqual({ include: { areas: ["hq"] }, exclude: { roles: ["client"] }, segments: ["hq-staff"], links: ["cable", "carrier"] });
     expect(view.cells.map((c) => [c.key, c.cell.row, c.cell.column])).toEqual([
       ["area:hq", 0, 0],
@@ -96,12 +96,12 @@ describe("writing a view", () => {
 
   it("leaves out an empty show, no layout, and cells it cannot name", () => {
     const view = { ...newView("v", "network.drawnw.yaml", "空の図"), cells: [{ key: "device@3", cell: { row: 0, column: 0 } }] };
-    expect(writeView(view, {})).toBe('drawnwLayout: "0.2.1"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
+    expect(writeView(view, {})).toBe('drawnwLayout: "0.3.0"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
   });
 });
 
 // The bus example of spec layout/reference.md.
-const BUS = `drawnwLayout: "0.2.1"
+const BUS = `drawnwLayout: "0.3.0"
 source: network.drawnw.yaml
 kind: bus
 title: 本社 BUS図
@@ -124,7 +124,7 @@ describe("a bus view", () => {
   });
 
   it("writes the version the drawer writes, whatever the file had", () => {
-    const view = readView(parse(BUS.replace('"0.2.1"', '"0.2.0"')), "b");
+    const view = readView(parse(BUS.replace('"0.3.0"', '"0.2.0"')), "b");
     expect(writeView(view, {})).toBe(BUS);
   });
 
