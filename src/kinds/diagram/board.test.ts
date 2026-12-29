@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { kindOf } from "@/kinds";
 
 const kind = kindOf("diagram")!;
-const board = (facts: unknown, loose = { keys: [] as string[], areas: {} }) => kind.board(kind.graph(facts, loose));
+const board = (facts: unknown, loose = { keys: [] as string[], areas: {} }) => kind.board(kind.graph(facts, loose, []));
 
 // hq holds hq-1f; the router is in hq-1f, the server has no area; a cloud; a "?" and a "×".
 const FACTS = {

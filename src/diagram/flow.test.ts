@@ -1,3 +1,4 @@
+import { taps } from "@drawnw/core";
 import { describe, expect, it } from "vitest";
 // The input is made by the diagram kind, as usecase/scene makes it.
 // eslint-disable-next-line no-restricted-imports
@@ -10,7 +11,7 @@ import { focusOf, laneOf, toFlow } from "./flow";
 
 /** A scene of `doc` with boxes given relative to their frames (as React Flow has them). */
 function sceneOf(doc: unknown, relative: Map<string, Box>, kind = diagram): Scene {
-  const graph = kind.graph(doc, { keys: [], areas: {} });
+  const graph = kind.graph(doc, { keys: [], areas: {} }, taps(doc));
   const board = kind.board(graph);
   const frameOf = new Map<string, string | null>([...board.frames.map((f) => [f.key, f.parent] as const), ...board.items.map((i) => [i.key, i.frame] as const)]);
   const abs = (key: string): Box | undefined => {

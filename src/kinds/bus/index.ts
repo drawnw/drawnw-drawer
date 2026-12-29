@@ -40,6 +40,6 @@ function board(graph: Graph): Board {
 }
 
 export const bus: Kind = {
-  graph: (facts) => toBusGraph(facts),
+  graph: (facts, _loose, taps) => toBusGraph(facts, taps),
   board,
 };

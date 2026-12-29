@@ -1,45 +1,6 @@
+import { taps } from "@drawnw/core";
 import { describe, expect, it } from "vitest";
-import { bus } from ".";
-import { ipv4Host, ipv6Host } from "./address";
-
-describe("addresses in a network, and their host parts (spec §4 bus B-4, H-1 to H-3)", () => {
-  it("drops the octets the network holds whole", () => {
-    expect(ipv4Host("10.0.10.1", "10.0.10.0/24")).toBe(".1");
-    expect(ipv4Host("10.0.10.1/24", "10.0.10.0/24")).toBe(".1");
-    expect(ipv4Host("10.0.10.1", "10.0.0.0/16")).toBe(".10.1");
-    expect(ipv4Host("192.168.1.65", "192.168.1.64/26")).toBe(".65");
-    expect(ipv4Host("203.0.113.10/30", "203.0.113.8/30")).toBe(".10");
-  });
-
-  it("finds no host part for an address outside the network, or one that cannot be read", () => {
-    expect(ipv4Host("10.0.20.1/24", "10.0.10.0/24")).toBeUndefined();
-    expect(ipv4Host("10.0.10.1", undefined)).toBeUndefined();
-    expect(ipv4Host("10.0.10.300", "10.0.10.0/24")).toBeUndefined();
-    expect(ipv4Host("10.0.10.1", "10.0.10.0")).toBeUndefined();
-  });
-
-  it("writes the address as written when no octet or every octet would be dropped", () => {
-    expect(ipv4Host("10.0.10.1", "0.0.0.0/4")).toBe("10.0.10.1");
-    expect(ipv4Host("10.0.10.1", "10.0.10.1/32")).toBe("10.0.10.1");
-  });
-
-  it("drops the groups of 16 bits the network holds whole, and the zeros they start with", () => {
-    expect(ipv6Host("2001:db8:10::1", "2001:db8:10::/64")).toBe("::1");
-    expect(ipv6Host("2001:db8:10::a:0:0", "2001:db8:10::/64")).toBe("::a:0:0");
-    expect(ipv6Host("2001:db8:10:0:1:2:3:4", "2001:db8:10::/64")).toBe("::1:2:3:4");
-    expect(ipv6Host("2001:DB8:10::00AB/64", "2001:db8:10::/64")).toBe("::ab");
-    expect(ipv6Host("2001:db8:10::", "2001:db8:10::/64")).toBe("::0");
-    expect(ipv6Host("2001:db8:1::1", "2001:db8::/32")).toBe("::1:0:0:0:0:1");
-  });
-
-  it("finds no host part for an IPv6 address outside the network, or one that cannot be read", () => {
-    expect(ipv6Host("2001:db8:20::1", "2001:db8:10::/64")).toBeUndefined();
-    expect(ipv6Host("2001:db8::1::2", "2001:db8::/64")).toBeUndefined();
-    expect(ipv6Host("2001:db8:10::1", undefined)).toBeUndefined();
-    expect(ipv6Host("::ffff:10.0.0.1", "::/64")).toBeUndefined();
-    expect(ipv6Host("2001:db8:10::1", "2001:db8:10::1/128")).toBe("2001:db8:10::1");
-  });
-});
+import { bus } from "./index";
 
 // As spec layout/reference.md's example, cut down.
 const FACTS = {
@@ -59,7 +20,7 @@ const FACTS = {
 };
 
 describe("kind bus", () => {
-  const graph = bus.graph(FACTS, { keys: [], areas: {} });
+  const graph = bus.graph(FACTS, { keys: [], areas: {} }, taps(FACTS));
   const node = (key: string) => graph.nodes.find((n) => n.key === key);
 
   it("draws segments as buses, with their VLAN and networks", () => {

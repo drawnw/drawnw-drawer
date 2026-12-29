@@ -12,12 +12,12 @@ import { type Collection, isObject, items } from "@/model/draft";
 import { nextInterface } from "@/model/ids";
 import { resolveKey } from "@/model/keys";
 import { addSegment, connect, type EndpointInput, joinSegment, leaveSegment, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
-import { ipv4Host, ipv6Host } from "@/kinds/bus/address";
 import { looseOf, useSession } from "@/store/session";
 import type { Tapping } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { planOf, remoteElk } from "../scene";
 import { renameCells, withCells } from "./cells";
+import { coreTaps, inNetworks } from "./addresses";
 import { commit, serial } from "./commit";
 import { dropFromShow, renameInShow } from "./show";
 
@@ -30,7 +30,7 @@ async function frozen(elk: Elk, facts: unknown, views: readonly View[]): Promise
   const session = useSession.getState();
   const out = new Map<string, Grid>();
   for (const view of views) {
-    const plan = await planOf(elk, facts, view, looseOf(session, view.id));
+    const plan = await planOf(elk, coreTaps, facts, view, looseOf(session, view.id));
     const grid: Grid = {};
     for (const i of plan.board.items) if (plan.auto.includes(i.frame) && plan.grid[i.key]) grid[i.key] = plan.grid[i.key]!;
     out.set(view.id, grid);
@@ -170,18 +170,13 @@ function networksOf(facts: unknown, index: number): { ipv4?: string; ipv6?: stri
   return out;
 }
 
-/** Whether `address` is in one of `networks` (spec §4 bus B-4): a line to the bus is drawn for it. */
-export function inNetworks(address: string, networks: { ipv4?: string; ipv6?: string }): boolean {
-  return ipv4Host(address, networks.ipv4) !== undefined || ipv6Host(address, networks.ipv6) !== undefined;
-}
-
 /**
  * What a line from `device` to `segment` can take (kind bus): the device's interfaces not drawn to the
- * bus yet (not in the segment, or without an address in its networks) with their addresses, a new
- * interface id to offer, and the segment's networks. Undefined when a line cannot be drawn between
+ * bus yet (no line in `graph`) with their addresses (and the one in the segment's networks, if any), a
+ * new interface id to offer, and the segment's networks. Undefined when a line cannot be drawn between
  * the two (not a device and a bus, or one without an id).
  */
-export function tapChoices(graph: Graph, from: Key, to: Key): Tapping | undefined {
+export async function tapChoices(graph: Graph, from: Key, to: Key): Promise<Tapping | undefined> {
   const a = graph.nodes.find((n) => n.key === from);
   const b = graph.nodes.find((n) => n.key === to);
   const [device, segment] = a?.kind === "segment" ? [b, a] : [a, b];
@@ -193,9 +188,11 @@ export function tapChoices(graph: Graph, from: Key, to: Key): Tapping | undefine
   for (const f of isObject(d) && Array.isArray(d.interfaces) ? d.interfaces : []) {
     if (!isObject(f) || typeof f.id !== "string" || interfaces.some((x) => x.id === f.id)) continue;
     const address = { ...(typeof f.ipv4 === "string" ? { ipv4: f.ipv4 } : {}), ...(typeof f.ipv6 === "string" ? { ipv6: f.ipv6 } : {}) };
-    const joined = Array.isArray(f.segments) && f.segments.includes(segment.id);
-    const drawn = joined && [address.ipv4, address.ipv6].some((x) => x !== undefined && inNetworks(x, networks));
-    if (!drawn) interfaces.push({ id: f.id, ...address });
+    const drawn = graph.edges.some((e) => e.type === TAP && e.source === device.key && e.sourcePort === f.id && e.target === segment.key);
+    if (drawn) continue;
+    let inNetwork: string | undefined;
+    for (const a of [address.ipv4, address.ipv6]) if (inNetwork === undefined && a !== undefined && (await inNetworks(a, networks))) inNetwork = a;
+    interfaces.push({ id: f.id, ...address, ...(inNetwork !== undefined ? { inNetwork } : {}) });
   }
   return { device: device.key, segment: segment.key, interfaces, fresh: nextInterface(facts, device.id), networks };
 }
@@ -215,7 +212,7 @@ async function drawTapNow(elk: Elk, graph: Graph, device: Key, iface: string, se
   const fields: Record<string, string> = address === "" ? {} : { [address.includes(":") ? "ipv6" : "ipv4"]: address };
   const ops = joinSegment(facts, d.index, iface, s.id, fields);
   if (ops.length > 0) await inPlace(elk, ops);
-  return address !== "" && inNetworks(address, networksOf(facts, s.index));
+  return address !== "" && (await inNetworks(address, networksOf(facts, s.index)));
 }
 
 /**

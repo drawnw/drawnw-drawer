@@ -13,6 +13,7 @@ import { looseOf, useSession } from "@/store/session";
 import { useWorkspace, type WorkspaceState } from "@/store/workspace";
 import { planOf } from "../scene";
 import { isLooseKey } from "./cells";
+import { coreTaps } from "./addresses";
 import { serial } from "./commit";
 import { nextViewId } from "./views";
 
@@ -183,7 +184,7 @@ export async function viewFiles(elk: Elk): Promise<ViewFile[]> {
   const out: ViewFile[] = [];
   const used = new Set([name]);
   for (const view of s.views) {
-    const plan = await planOf(elk, s.facts, view, looseOf(session, view.id));
+    const plan = await planOf(elk, coreTaps, s.facts, view, looseOf(session, view.id));
     const had = new Map(view.cells.map((c) => [c.key, c.cell]));
     const cells = plan.board.items.flatMap(({ key }: { key: Key }) => {
       if (isLooseKey(key)) return [];
