@@ -1,6 +1,6 @@
 import { parse } from "@drawnw/core";
 import ELK from "elkjs/lib/elk.bundled.js";
-import { taps as coreTaps } from "@drawnw/core";
+import { memberships as coreMemberships, taps as coreTaps } from "@drawnw/core";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -14,8 +14,8 @@ import { fileNameOf, filesToSave, newWorkspace, openEntries, stemOf } from "./fi
 import { editView } from "./views";
 
 const elk = new ELK();
-// The lines of kind bus, from drawnw-core in this thread (the app asks its worker).
-const taps = async (facts: unknown) => coreTaps(facts);
+// What drawnw-core reads from the addresses, in this thread (the app asks its worker).
+const taps = async (facts: unknown) => ({ memberships: coreMemberships(facts), taps: coreTaps(facts) });
 const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../../../drawnw-core"), "crates/drawnw-check/tests/fixtures");
 const text = readFileSync(join(FIXTURES, "valid/reference_example.yaml"), "utf8");
 const core = async (t: string) => parse(t);
@@ -35,7 +35,7 @@ describe("open", () => {
   });
 
   it("tells views by their content and joins them by source, by path in a ZIP", async () => {
-    const view = (title: string, source: string) => `drawnwLayout: "0.3.0"\nsource: ${source}\nkind: diagram\ntitle: ${title}\n`;
+    const view = (title: string, source: string) => `drawnwLayout: "0.4.0"\nsource: ${source}\nkind: diagram\ntitle: ${title}\n`;
     const problems = await openEntries(
       [
         { path: "views/a.yaml", text: view("A", "../net/n.yaml") },
@@ -54,7 +54,7 @@ describe("open", () => {
 
   it("adds views of the drawnw file open", async () => {
     await openEntries([{ path: "n.yaml", text }], core);
-    await openEntries([{ path: "n.v.drawnw-layout.yaml", text: 'drawnwLayout: "0.3.0"\nsource: n.yaml\nkind: diagram\ntitle: V\n' }], core);
+    await openEntries([{ path: "n.v.drawnw-layout.yaml", text: 'drawnwLayout: "0.4.0"\nsource: n.yaml\nkind: diagram\ntitle: V\n' }], core);
     expect(ws().views.map((v) => v.title)).toEqual(["サンプル社ネットワーク", "V"]);
   });
 
@@ -74,8 +74,8 @@ describe("save", () => {
   });
 
   it("writes no cell for the frame of devices without an area, and takes an area \"?\" for an area", async () => {
-    const facts = { drawnw: "0.3.0", network: { id: "n" }, areas: [{ id: "?" }], devices: [{ id: "d1", area: "?" }, { id: "d2" }] };
-    const yaml = `drawnw: "0.3.0"\nnetwork: { id: n }\nareas:\n  - id: "?"\ndevices:\n  - { id: d1, area: "?" }\n  - { id: d2 }\n`;
+    const facts = { drawnw: "0.4.0", network: { id: "n" }, areas: [{ id: "?" }], devices: [{ id: "d1", area: "?" }, { id: "d2" }] };
+    const yaml = `drawnw: "0.4.0"\nnetwork: { id: n }\nareas:\n  - id: "?"\ndevices:\n  - { id: d1, area: "?" }\n  - { id: d2 }\n`;
     expect(await openEntries([{ path: "n.yaml", text: yaml }], core)).toEqual([]);
     expect(ws().facts).toEqual(facts);
     const view = (await filesToSave(elk))[1]!.text;

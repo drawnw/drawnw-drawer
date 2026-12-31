@@ -47,7 +47,7 @@ test("port names do not overlap, however long and however many", async ({ page }
 
 test("reports a file that uses YAML anchors and aliases (spec ADR-0006)", async ({ page }) => {
   await page.goto("/");
-  const text = 'drawnw: "0.3.0"\nnetwork: &n { id: t }\n';
+  const text = 'drawnw: "0.4.0"\nnetwork: &n { id: t }\n';
   await page.getByTestId("open-input").setInputFiles({ name: "anchors.yaml", mimeType: "text/yaml", buffer: Buffer.from(text) });
   await expect(page.getByTestId("notice")).toContainText("anchors.yaml を読み込めません");
   // The message is in the browser's language (English here).

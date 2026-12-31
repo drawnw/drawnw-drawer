@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { kindOf } from "@/kinds";
 
 const kind = kindOf("diagram")!;
-const board = (facts: unknown, loose = { keys: [] as string[], areas: {} }) => kind.board(kind.graph(facts, loose, []));
+const board = (facts: unknown, loose = { keys: [] as string[], areas: {} }) => kind.board(kind.graph(facts, loose, { memberships: [], taps: [] }));
 
 // hq holds hq-1f; the router is in hq-1f, the server has no area; a cloud; a "?" and a "×".
 const FACTS = {
@@ -74,5 +74,21 @@ describe("kinds", () => {
     expect(kindOf("bus")).toBeDefined();
     expect(kindOf("rack")).toBeUndefined();
     expect(kindOf("toString")).toBeUndefined();
+  });
+});
+
+describe("segments of devices (for the regions, S-5)", () => {
+  it("are those their interfaces belong to by their addresses, as drawnw-core found them", () => {
+    const facts = { devices: [{ id: "r", interfaces: [{ id: "e0" }, { id: "e1" }] }, { id: "s" }] };
+    const graph = kind.graph(facts, { keys: [], areas: {} }, {
+      memberships: [
+        { interface: "/devices/0/interfaces/0", segment: "lan", candidates: ["lan"] },
+        { interface: "/devices/0/interfaces/1", candidates: ["a", "b"] },
+      ],
+      taps: [],
+    });
+    const node = (key: string) => graph.nodes.find((n) => n.key === key);
+    expect(node("device:r")).toMatchObject({ segments: ["lan"] });
+    expect(node("device:s")).not.toHaveProperty("segments");
   });
 });

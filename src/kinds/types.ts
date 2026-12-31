@@ -2,7 +2,7 @@
 // frame each element is in, and what is drawn. Rows, columns and coordinates are not its concern.
 import type { Board } from "@/shared/board";
 import type { Graph } from "@/shared/drawing";
-import type { Tap } from "@/shared/taps";
+import type { Addressing } from "@/shared/taps";
 
 /** The "?" / "×" placed in a view from the parts list and not connected yet. */
 export interface Loose {
@@ -14,10 +14,11 @@ export interface Loose {
 
 export interface Kind {
   /**
-   * What is drawn from `facts` (all of it: picking by `show` comes after). `taps`: the lines of kind
-   * bus in `facts`, found by drawnw-core beforehand (the kinds stay synchronous).
+   * What is drawn from `facts` (all of it: picking by `show` comes after). `addressing`: what
+   * drawnw-core read from the addresses in `facts` (memberships, the lines of kind bus), found
+   * beforehand so that the kinds stay synchronous.
    */
-  graph(facts: unknown, loose: Loose, taps: readonly Tap[]): Graph;
+  graph(facts: unknown, loose: Loose, addressing: Addressing): Graph;
   /** The frames, and every element that takes a cell, in the spec's element order (P-4). */
   board(graph: Graph): Board;
 }

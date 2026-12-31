@@ -67,7 +67,7 @@ test("place an area and two devices, connect them, and change an interface id", 
 
   expect(await yaml(page)).toBe(
     [
-      'drawnw: "0.3.0"',
+      'drawnw: "0.4.0"',
       "network:",
       "  id: network",
       "",

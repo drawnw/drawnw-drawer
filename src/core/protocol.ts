@@ -1,7 +1,7 @@
 // Messages between the main thread and the core worker.
 // The worker exposes a CoreApi; the client calls it by method name.
 import type { ApplyEditsResult, CheckResult, Edit, ParseResult } from "@drawnw/core";
-import type { Tap } from "@/shared/taps";
+import type { Membership, Tap } from "@/shared/taps";
 
 export type { ApplyEditsResult, CheckResult, Diagnostic, Edit, ParseResult } from "@drawnw/core";
 
@@ -13,6 +13,8 @@ export interface CoreApi {
   applyEdits(src: string, edits: Edit[], lang?: string): ApplyEditsResult;
   /** Checks a view file, and with `facts` (the drawnw file's text) matches its cells with them. */
   checkLayout(src: string, facts?: string | null, lang?: string): CheckResult;
+  /** Which segment each interface with an address belongs to (a value, a draft too). */
+  memberships(facts: unknown): Membership[];
   /** The lines of kind bus in the facts (a value, a draft too). */
   taps(facts: unknown): Tap[];
   /** The host part of an interface address in a network, or undefined when it is not in it. */

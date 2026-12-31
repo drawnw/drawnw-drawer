@@ -6,7 +6,7 @@ import { useWorkspace } from "@/store/workspace";
 import { showDiagram, showTab, showView, startFollowingTabs } from "./tabs";
 import { removeView } from "./views";
 
-const view = (id: string, kind = "diagram"): View => ({ id, drawnwLayout: "0.3.0", source: "n.yaml", kind, title: id, show: {}, cells: [] });
+const view = (id: string, kind = "diagram"): View => ({ id, drawnwLayout: "0.4.0", source: "n.yaml", kind, title: id, show: {}, cells: [] });
 const active = () => useSession.getState().activeView;
 const tab = () => useUiStore.getState().view;
 let stop = () => {};

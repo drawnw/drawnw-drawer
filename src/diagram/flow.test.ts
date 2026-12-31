@@ -1,4 +1,4 @@
-import { taps } from "@drawnw/core";
+import { memberships, taps } from "@drawnw/core";
 import { describe, expect, it } from "vitest";
 // The input is made by the diagram kind, as usecase/scene makes it.
 // eslint-disable-next-line no-restricted-imports
@@ -11,7 +11,7 @@ import { focusOf, laneOf, toFlow } from "./flow";
 
 /** A scene of `doc` with boxes given relative to their frames (as React Flow has them). */
 function sceneOf(doc: unknown, relative: Map<string, Box>, kind = diagram): Scene {
-  const graph = kind.graph(doc, { keys: [], areas: {} }, taps(doc));
+  const graph = kind.graph(doc, { keys: [], areas: {} }, { memberships: memberships(doc), taps: taps(doc) });
   const board = kind.board(graph);
   const frameOf = new Map<string, string | null>([...board.frames.map((f) => [f.key, f.parent] as const), ...board.items.map((i) => [i.key, i.frame] as const)]);
   const abs = (key: string): Box | undefined => {
@@ -204,8 +204,8 @@ describe("toFlow, kind bus", () => {
   const doc = {
     areas: [{ id: "a", name: "A" }],
     devices: [
-      { id: "r", area: "a", interfaces: [{ id: "e0", ipv4: "10.0.0.1", segments: ["s"] }] },
-      { id: "w", interfaces: [{ id: "p1", ipv4: "10.0.0.20", segments: ["s"] }] },
+      { id: "r", area: "a", interfaces: [{ id: "e0", ipv4: "10.0.0.1" }] },
+      { id: "w", interfaces: [{ id: "p1", ipv4: "10.0.0.20" }] },
     ],
     segments: [{ id: "s", areas: ["a"], name: "S", vlan: 10, ipv4: "10.0.0.0/24" }],
   };

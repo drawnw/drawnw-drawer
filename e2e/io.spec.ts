@@ -42,7 +42,7 @@ test("writes the opened file as it is while unchanged, under the network's name,
   expect(downloads.map((d) => d.name)).toContain("サンプル社ネットワーク.drawnw.yaml");
   expect(view.name).toBe("サンプル社ネットワーク.サンプル社ネットワーク.drawnw-layout.yaml");
   expect(downloads.find((d) => d.name === "サンプル社ネットワーク.drawnw.yaml")!.text).toBe(readFileSync(REFERENCE, "utf8"));
-  expect(view.text).toContain('drawnwLayout: "0.3.0"');
+  expect(view.text).toContain('drawnwLayout: "0.4.0"');
   expect(view.text).toContain("source: サンプル社ネットワーク.drawnw.yaml");
   expect(view.text).toContain("{ device: hq-rt01, row: ");
 });
@@ -115,7 +115,7 @@ test("writes a changed file at once, keeping its comments and layout", async ({ 
 
 test("writes a view file keeping its comments, after the view changed", async ({ page }) => {
   const view = [
-    'drawnwLayout: "0.3.0"',
+    'drawnwLayout: "0.4.0"',
     "# 本社だけを描く",
     "source: reference_example.yaml",
     "kind: diagram",
@@ -193,7 +193,7 @@ test("the YAML tab shows the file of each view, as it would be written", async (
   await expect(tabs).toHaveCount(3);
   await expect(tabs.nth(2)).toHaveText("サンプル社ネットワーク.新しい図.drawnw-layout.yaml");
   await tabs.nth(2).click();
-  await expect(lines).toContainText('drawnwLayout: "0.3.0"');
+  await expect(lines).toContainText('drawnwLayout: "0.4.0"');
   await expect(lines).toContainText("title: 新しい図");
   await expect(lines).toContainText("device: hq-rt01");
   // Back to the drawnw file.

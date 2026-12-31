@@ -30,6 +30,8 @@ export type GraphNode =
       portLabels: Record<string, string>;
       /** Kind bus: the name of its area, shown under its own (spec §4 bus). */
       area?: string;
+      /** Kind diagram: the segments its interfaces belong to, from their addresses (for the regions, S-5). */
+      segments?: string[];
     }
   | { kind: "cloud"; key: string; index: number; id?: string; label: string; cloudKind?: string }
   /**

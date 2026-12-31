@@ -2,6 +2,7 @@
 // their area, clouds at the top, a "?" / "×" next to the device at the other end of its link.
 import type { Board, BoardItem } from "@/shared/board";
 import type { Graph } from "@/shared/drawing";
+import type { Membership } from "@/shared/taps";
 import type { Kind } from "../types";
 import { distances } from "./depth";
 import { containerOf, toGraph, UNASSIGNED } from "./graph";
@@ -36,7 +37,19 @@ function board(graph: Graph): Board {
   };
 }
 
+/** The graph with each device's segments: those its interfaces belong to (spec drawnw §7, for S-5). */
+function withSegments(graph: Graph, memberships: readonly Membership[]): Graph {
+  const of = new Map<number, string[]>();
+  for (const m of memberships) {
+    const device = /^\/devices\/(\d+)\//.exec(m.interface);
+    if (!device || m.segment === undefined) continue;
+    const list = of.get(Number(device[1])) ?? [];
+    if (!list.includes(m.segment)) of.set(Number(device[1]), [...list, m.segment]);
+  }
+  return { ...graph, nodes: graph.nodes.map((n) => (n.kind === "device" && of.has(n.index) ? { ...n, segments: of.get(n.index)! } : n)) };
+}
+
 export const diagram: Kind = {
-  graph: (facts, loose) => toGraph(facts, loose.keys, loose.areas),
+  graph: (facts, loose, addressing) => withSegments(toGraph(facts, loose.keys, loose.areas), addressing.memberships),
   board,
 };

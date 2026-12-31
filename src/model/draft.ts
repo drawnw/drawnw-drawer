@@ -42,12 +42,12 @@ export function indexOfId(doc: unknown, collection: Collection, id: string): num
 
 /** A new document (start from `drawnw` and `network.id` only). */
 export function emptyDocument(id = "network"): Draft {
-  return { drawnw: "0.3.0", network: { id } };
+  return { drawnw: "0.4.0", network: { id } };
 }
 
 /** The text of `emptyDocument()`, as the reference writes it. */
 export function emptyText(): string {
-  return 'drawnw: "0.3.0"\nnetwork:\n  id: network\n';
+  return 'drawnw: "0.4.0"\nnetwork:\n  id: network\n';
 }
 
 /** What to call an item on screen: its name, else its id. */

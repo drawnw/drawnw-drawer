@@ -1,4 +1,4 @@
-drawnw: "0.3.0"
+drawnw: "0.4.0"
 network:
   id: long-names
   name: 長い IF 名 (試験用)
