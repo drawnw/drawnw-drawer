@@ -10,7 +10,7 @@ export interface AreaFrame {
   label: string;
   /**
    * Key of the frame this one is drawn in (`areas[].parent`). None at the top, and also when the
-   * parent is not an area or the parents loop back (R-8, A-1): such an area is drawn at the top.
+   * parent is not an area or the parents loop back (R-6, A-1): such an area is drawn at the top.
    */
   parent?: string;
 }
