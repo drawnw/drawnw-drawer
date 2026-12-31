@@ -13,8 +13,8 @@ export type CenterView = "diagram" | "yaml";
 export interface Tapping {
   device: string;
   segment: string;
-  /** The device's interfaces not drawn to the bus yet, with their addresses. */
-  interfaces: { id: string; ipv4?: string; ipv6?: string }[];
+  /** The device's interfaces not drawn to the bus yet, with their addresses (`inNetwork`: the one in the segment's networks). */
+  interfaces: { id: string; ipv4?: string; ipv6?: string; inNetwork?: string }[];
   /** A new interface id to offer. */
   fresh: string;
   /** The segment's networks: an address in one of them draws the line. */

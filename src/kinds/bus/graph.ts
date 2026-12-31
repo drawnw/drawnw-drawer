@@ -1,11 +1,12 @@
 // drawnw → what kind "bus" draws (spec layout/spec.md §4 bus): segments as buses, devices, and a
-// line from each interface to each bus it is in with an address in the bus's network. Everything, before `show` picks. Any document can be
+// line from each interface to each bus it is in with an address in the bus's network (found by
+// drawnw-core: `taps`). Everything, before `show` picks. Any document can be
 // drawn: what does not fit is left out, not rejected.
 import { type AreaFrame, type Graph, type GraphEdge, type GraphNode, TAP } from "@/shared/drawing";
 import { isObject, items, str } from "@/model/draft";
 import { itemKeys } from "@/model/keys";
 import { UNASSIGNED } from "@/kinds/diagram/graph";
-import { ipv4Host, ipv6Host } from "./address";
+import type { Tap } from "@/shared/taps";
 
 type Device = Extract<GraphNode, { kind: "device" }>;
 type Segment = Extract<GraphNode, { kind: "segment" }>;
@@ -56,7 +57,8 @@ function areasOf(doc: unknown): AreaFrame[] {
   return out;
 }
 
-export function toBusGraph(doc: unknown): Graph {
+export function toBusGraph(doc: unknown, taps: readonly Tap[]): Graph {
+  const hosts = new Map(taps.map((t) => [`${t.interface}\u0000${t.segment}`, t.addresses]));
   const areas = areasOf(doc);
   // Areas, devices and segments are found by the first item with the id, as the checker reports duplicates.
   const areaById = new Map<string, AreaFrame>();
@@ -95,7 +97,7 @@ export function toBusGraph(doc: unknown): Graph {
     };
     // A line from each interface (the first with its id, as for U-2) to each bus it is in with an address.
     const seen = new Set<string>();
-    for (const f of Array.isArray(o.interfaces) ? o.interfaces : []) {
+    for (const [fi, f] of (Array.isArray(o.interfaces) ? o.interfaces : []).entries()) {
       const iface = isObject(f) ? f : {};
       const fid = str(iface.id);
       if (fid === undefined || seen.has(fid)) continue;
@@ -105,12 +107,8 @@ export function toBusGraph(doc: unknown): Graph {
         const segment = segmentById.get(sid);
         if (!segment) continue;
         // Only an interface with an address in the segment's network (B-4); only those addresses shown.
-        const v4 = str(iface.ipv4);
-        const v6 = str(iface.ipv6);
-        const addresses = [v4 !== undefined ? ipv4Host(v4, str(segment.value.ipv4)) : undefined, v6 !== undefined ? ipv6Host(v6, str(segment.value.ipv6)) : undefined].filter(
-          (a): a is string => a !== undefined,
-        );
-        if (addresses.length === 0) continue;
+        const addresses = hosts.get(`/devices/${i}/interfaces/${fi}\u0000${sid}`);
+        if (!addresses) continue;
         if (!device.ports.includes(fid)) {
           device.ports.push(fid);
           device.portLabels[fid] = str(iface.name) ?? fid;

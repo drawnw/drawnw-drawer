@@ -30,6 +30,8 @@ export const T = {
   yamlTab: "YAML",
   loadingEditor: "エディタを読み込み中…",
   problems: (errors: number, warnings: number) => `エラー ${errors} 件 / 警告 ${warnings} 件`,
+  problemsFacts: "drawnw ファイル",
+  problemsView: (title: string) => `ビュー: ${title}`,
   newViewTitle: "新しい図",
   addView: "図を追加",
   duplicateView: "複製",

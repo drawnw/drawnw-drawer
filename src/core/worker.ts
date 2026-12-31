@@ -1,15 +1,11 @@
 // Core worker: runs @drawnw/core (WASM) off the main thread.
 import init, * as core from "@drawnw/core";
-import type { CoreApi, Request, Response } from "./protocol";
+import { apiOf } from "./api";
+import type { Request, Response } from "./protocol";
 
 const ready = init();
 
-const api: CoreApi = {
-  version: () => core.version(),
-  parse: (src, lang) => core.parse(src, lang),
-  check: (src, lang) => core.check(src, lang),
-  applyEdits: (src, edits, lang) => core.applyEdits(src, edits, lang),
-};
+const api = apiOf(core);
 
 self.onmessage = async (e: MessageEvent<Request>) => {
   const { id, method, args } = e.data;

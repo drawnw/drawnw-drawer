@@ -9,6 +9,7 @@ import { fromCoords, resolve, visible } from "@/placement";
 import type { Key } from "@/shared/board";
 import type { Cell, Sizes } from "@/shared/grid";
 import type { Plan, Scene } from "@/shared/scene";
+import type { Tap } from "@/shared/taps";
 import type { View } from "@/shared/view";
 import { predictSides } from "./sides";
 
@@ -24,10 +25,16 @@ export interface LooseInput {
 
 export const NO_LOOSE: LooseInput = { keys: [], areas: {}, cells: {} };
 
-/** Rows and columns of everything a view draws; frames without cells are arranged by ELK (spec P-3). */
-export async function planOf(elk: Elk, facts: unknown, view: View, loose: LooseInput = NO_LOOSE): Promise<Plan> {
+/** Finds the lines of kind bus in the facts (drawnw-core, in its worker; usecase/command). */
+export type Taps = (facts: unknown) => Promise<readonly Tap[]>;
+
+/**
+ * Rows and columns of everything a view draws; frames without cells are arranged by ELK (spec P-3).
+ * A bus view first asks drawnw-core for its lines (`taps`, Q-5 of the plan): the kinds stay synchronous.
+ */
+export async function planOf(elk: Elk, taps: Taps, facts: unknown, view: View, loose: LooseInput = NO_LOOSE): Promise<Plan> {
   const kind = kindOf(view.kind) ?? kindOf("diagram")!;
-  const graph = kind.graph(facts, loose);
+  const graph = kind.graph(facts, loose, view.kind === "bus" ? await taps(facts) : []);
   const board = kind.board(graph);
   const { items, links } = visible(board, view.show);
   const cells = [...view.cells, ...Object.entries(loose.cells).map(([key, cell]) => ({ key, cell }))];
@@ -44,6 +51,6 @@ export async function placeOf(elk: Elk, plan: Plan, sizes: Sizes, rem: number): 
 }
 
 /** Both steps, at sizes in rem (for what is not shown, e.g. a view being saved). */
-export async function sceneOf(elk: Elk, facts: unknown, view: View, loose: LooseInput = NO_LOOSE): Promise<Scene> {
-  return placeOf(elk, await planOf(elk, facts, view, loose), {}, 16);
+export async function sceneOf(elk: Elk, taps: Taps, facts: unknown, view: View, loose: LooseInput = NO_LOOSE): Promise<Scene> {
+  return placeOf(elk, await planOf(elk, taps, facts, view, loose), {}, 16);
 }

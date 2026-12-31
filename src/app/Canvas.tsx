@@ -113,9 +113,10 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
       // A bus view: a line from a device to a bus puts one of its interfaces in the segment.
       if (kind === "bus") {
         if (from === to) return;
-        const choices = tapChoices(scene.graph, from, to);
-        if (choices) useUiStore.getState().setTapping(choices);
-        else useUiStore.getState().setNotice(T.cannotTap);
+        void tapChoices(scene.graph, from, to).then((choices) => {
+          if (choices) useUiStore.getState().setTapping(choices);
+          else useUiStore.getState().setNotice(T.cannotTap);
+        });
         return;
       }
       // Nothing moves in any view: a line is added to the diagrams as they are.

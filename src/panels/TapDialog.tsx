@@ -9,15 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Graph } from "@/shared/drawing";
 import { type Tapping, useUiStore } from "@/store/ui";
-import { drawTap, inNetworks } from "@/usecase/command/edit";
+import { drawTap } from "@/usecase/command/edit";
 import { remoteElk } from "@/usecase/scene";
 
 /** The address of an interface to start from: one in the segment's networks, else the one of the segment's kind. */
 function addressOf(tapping: Tapping, id: string): string {
   const f = tapping.interfaces.find((x) => x.id === id);
   if (!f) return "";
-  const written = [f.ipv4, f.ipv6].filter((a): a is string => a !== undefined);
-  return written.find((a) => inNetworks(a, tapping.networks)) ?? (tapping.networks.ipv4 !== undefined ? f.ipv4 : f.ipv6) ?? "";
+  return f.inNetwork ?? (tapping.networks.ipv4 !== undefined ? f.ipv4 : f.ipv6) ?? "";
 }
 
 function Ask({ tapping, graph }: { tapping: Tapping; graph: Graph }) {

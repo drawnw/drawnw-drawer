@@ -1,5 +1,6 @@
 import { parse } from "@drawnw/core";
 import ELK from "elkjs/lib/elk.bundled.js";
+import { taps as coreTaps } from "@drawnw/core";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -13,12 +14,14 @@ import { fileNameOf, filesToSave, newWorkspace, openEntries, stemOf } from "./fi
 import { editView } from "./views";
 
 const elk = new ELK();
+// The lines of kind bus, from drawnw-core in this thread (the app asks its worker).
+const taps = async (facts: unknown) => coreTaps(facts);
 const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../../../drawnw-core"), "crates/drawnw-check/tests/fixtures");
 const text = readFileSync(join(FIXTURES, "valid/reference_example.yaml"), "utf8");
 const core = async (t: string) => parse(t);
 const ws = () => useWorkspace.getState();
-// Views as they are kept (their ids are not saved; their source is the name written under).
-const strip = <T extends { id: string; cells: unknown; source: string }>(vs: T[]) => vs.map((v) => ({ ...v, id: undefined, cells: undefined, source: undefined }));
+// Views as they are kept (their ids are not saved; their source is the name written under; their files are as written).
+const strip = <T extends { id: string; cells: unknown; source: string }>(vs: T[]) => vs.map((v) => ({ ...v, id: undefined, cells: undefined, source: undefined, file: undefined }));
 
 beforeEach(() => newWorkspace());
 
@@ -78,7 +81,7 @@ describe("save", () => {
     const view = (await filesToSave(elk))[1]!.text;
     expect(view).toContain('{ area: "?", row: 0, column: 0 }');
     expect(view.match(/area: /g)).toHaveLength(1);
-    const plan = await planOf(elk, ws().facts, ws().views[0]!);
+    const plan = await planOf(elk, taps, ws().facts, ws().views[0]!);
     expect(plan.board.items.find((i) => i.key === "device:d1")!.frame).toBe("area:?");
   });
 
@@ -130,14 +133,14 @@ describe("save", () => {
     editView(ws().views[0]!.id, { show: { exclude: { areas: ["br01"] } } });
     const facts = ws().facts;
     const views = strip(ws().views);
-    const before = await planOf(elk, facts, ws().views[0]!);
+    const before = await planOf(elk, taps, facts, ws().views[0]!);
     const files = await filesToSave(elk);
     expect(files[1]!.text).toContain("hq-rt01");
 
     await openEntries(unzip(zip(files)), core);
     expect(ws().facts).toEqual(facts);
     expect(strip(ws().views)).toEqual(views);
-    const after = await planOf(elk, ws().facts, ws().views[0]!);
+    const after = await planOf(elk, taps, ws().facts, ws().views[0]!);
     expect(after.auto).toEqual([]);
     for (const k of before.items) expect(after.grid[k], k).toEqual(before.grid[k]);
     // Elements not drawn keep no cell they never had, and saving again writes the same.

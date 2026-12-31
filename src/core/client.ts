@@ -1,4 +1,5 @@
 // Calls the core worker. Each call returns a promise resolved by the worker's response.
+import { apiOf } from "./api";
 import type { CoreApi, Method, Request, Response } from "./protocol";
 
 export interface WorkerLike {
@@ -50,13 +51,7 @@ function inProcess(): CoreClient {
   const core = import("@drawnw/core");
   return {
     async call(method, ...args) {
-      const c = await core;
-      const api: CoreApi = {
-        version: () => c.version(),
-        parse: (src, lang) => c.parse(src, lang),
-        check: (src, lang) => c.check(src, lang),
-        applyEdits: (src, edits, lang) => c.applyEdits(src, edits, lang),
-      };
+      const api = apiOf(await core);
       return (api[method] as (...a: unknown[]) => never)(...args);
     },
   };
