@@ -103,51 +103,6 @@ export function declareInterfaces(doc: unknown, eps: readonly EndpointInput[]): 
   return ops;
 }
 
-/**
- * Puts a device's interface in a segment (kind bus: a line drawn to a bus): adds the segment to the
- * interface's `segments`, and sets `fields` on it (its address in the segment), declaring the
- * interface if the device has none with that id.
- */
-export function joinSegment(doc: unknown, device: number, iface: string, segment: string, fields: Record<string, string> = {}): DocOp[] {
-  const d = items(doc, "devices")[device];
-  if (!isObject(d)) return [];
-  const list = arr(d.interfaces);
-  const at = list.findIndex((f) => isObject(f) && f.id === iface);
-  if (at < 0) {
-    const value = { id: iface, ...fields, segments: [segment] };
-    return [Array.isArray(d.interfaces) ? { op: "insert", pointer: pointer("devices", device, "interfaces", "-"), value } : { op: "set", pointer: pointer("devices", device, "interfaces"), value: [value] }];
-  }
-  const f = list[at] as Record<string, unknown>;
-  const ops: DocOp[] = Object.entries(fields)
-    .filter(([k, v]) => f[k] !== v)
-    .map(([k, v]) => ({ op: "set", pointer: pointer("devices", device, "interfaces", at, k), value: v }));
-  if (arr(f.segments).includes(segment)) return ops;
-  ops.push(
-    Array.isArray(f.segments)
-      ? { op: "insert", pointer: pointer("devices", device, "interfaces", at, "segments", "-"), value: segment }
-      : { op: "set", pointer: pointer("devices", device, "interfaces", at, "segments"), value: [segment] },
-  );
-  return ops;
-}
-
-/**
- * Takes a device's interface out of a segment (kind bus: a line to a bus deleted): every entry of
- * the segment in the interface's `segments` (the first interface with the id, as for U-2). A list
- * left empty goes.
- */
-export function leaveSegment(doc: unknown, device: number, iface: string, segment: string): DocOp[] {
-  const d = items(doc, "devices")[device];
-  const list = isObject(d) ? arr(d.interfaces) : [];
-  const at = list.findIndex((f) => isObject(f) && f.id === iface);
-  const f = list[at];
-  if (!isObject(f)) return [];
-  const segments = arr(f.segments);
-  if (!segments.includes(segment)) return [];
-  const rest = segments.filter((s) => s !== segment);
-  const path = pointer("devices", device, "interfaces", at, "segments");
-  return [rest.length > 0 ? { op: "set", pointer: path, value: rest } : { op: "remove", pointer: path }];
-}
-
 /** A new link between two endpoints. */
 export function connect(doc: unknown, a: EndpointInput, b: EndpointInput, type: LinkType): DocOp[] {
   return [...declareInterfaces(doc, [a, b]), append(doc, "links", { type, endpoints: [a, b] })];
@@ -204,7 +159,7 @@ export function removeLink(_doc: unknown, index: number): DocOp[] {
  * | devices  | links[].endpoints[].device |
  * | clouds   | links[].endpoints[].cloud |
  * | circuits | links[].circuit |
- * | segments | devices[].interfaces[].segments[] |
+ * | segments | none: interfaces belong to segments by their addresses (drawnw 0.4.0) |
  *
  * If the old id is shared by several items, the references are left alone (they cannot be told apart).
  */
@@ -239,14 +194,6 @@ export function renameId(doc: unknown, collection: Collection, index: number, ne
     case "circuits":
       items(doc, "links").forEach((l, i) => {
         if (isObject(l) && l.circuit === oldId) set("links", i, "circuit");
-      });
-      break;
-    case "segments":
-      items(doc, "devices").forEach((d, i) => {
-        if (!isObject(d)) return;
-        arr(d.interfaces).forEach((f, j) => {
-          if (isObject(f)) arr(f.segments).forEach((x, k) => x === oldId && set("devices", i, "interfaces", j, "segments", k));
-        });
       });
       break;
   }

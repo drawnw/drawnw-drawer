@@ -11,13 +11,12 @@ import type { DocOp } from "@/model/docop";
 import { type Collection, isObject, items } from "@/model/draft";
 import { nextInterface } from "@/model/ids";
 import { resolveKey } from "@/model/keys";
-import { addSegment, connect, type EndpointInput, joinSegment, leaveSegment, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
+import { addSegment, connect, type EndpointInput, type LinkType, reconnect, removeItem, removeLink, renameId, renameInterface } from "@/model/ops";
 import { looseOf, useSession } from "@/store/session";
-import type { Tapping } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { planOf, remoteElk } from "../scene";
 import { renameCells, withCells } from "./cells";
-import { coreTaps, inNetworks } from "./addresses";
+import { coreAddresses } from "./addresses";
 import { commit, serial } from "./commit";
 import { dropFromShow, renameInShow } from "./show";
 
@@ -30,7 +29,7 @@ async function frozen(elk: Elk, facts: unknown, views: readonly View[]): Promise
   const session = useSession.getState();
   const out = new Map<string, Grid>();
   for (const view of views) {
-    const plan = await planOf(elk, coreTaps, facts, view, looseOf(session, view.id));
+    const plan = await planOf(elk, coreAddresses, facts, view, looseOf(session, view.id));
     const grid: Grid = {};
     for (const i of plan.board.items) if (plan.auto.includes(i.frame) && plan.grid[i.key]) grid[i.key] = plan.grid[i.key]!;
     out.set(view.id, grid);
@@ -121,21 +120,15 @@ export const deleteShown = serial(async (graph: Graph, key: Key): Promise<void> 
 });
 
 /**
- * Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. Deleting a line
- * to a bus (kind bus) takes its interface out of the segment.
+ * Deletes an element. Deleting a "?" / "×" deletes its link; a loose one just goes. A line to a bus
+ * (kind bus) is not deleted: it is there because of the interface's address.
  */
 export const deleteElement = serial(deleteElementNow);
 
 async function deleteElementNow(elk: Elk, view: string, graph: Graph, key: Key): Promise<void> {
   const facts = useWorkspace.getState().facts;
-  const tap = graph.edges.find((e) => e.key === key && e.type === TAP);
-  if (tap) {
-    const device = graph.nodes.find((n) => n.key === tap.source);
-    const segment = graph.nodes.find((n) => n.key === tap.target);
-    if (device?.kind !== "device" || segment?.kind !== "segment" || segment.id === undefined || tap.sourcePort === undefined) return;
-    await inPlace(elk, leaveSegment(facts, device.index, tap.sourcePort, segment.id));
-    return;
-  }
+  // A line to a bus (kind bus) follows the interface's address: it is not deleted here.
+  if (graph.edges.some((e) => e.key === key && e.type === TAP)) return;
   const node = graph.nodes.find((n) => n.key === key);
   if (isPlaceholder(node) || node?.kind === "missing") {
     if (node.link < 0) useSession.getState().removeLoose(view, [key]);
@@ -160,59 +153,6 @@ function uniqueId(facts: unknown, collection: Collection, index: number): string
 function dropped(facts: unknown, collection: Collection, index: number): (view: View) => View {
   const id = uniqueId(facts, collection, index);
   return id === undefined ? (v) => v : (v) => dropFromShow(v, collection, id);
-}
-
-/** The networks of segment `index` in the facts. */
-function networksOf(facts: unknown, index: number): { ipv4?: string; ipv6?: string } {
-  const s = items(facts, "segments")[index];
-  const out: { ipv4?: string; ipv6?: string } = {};
-  for (const k of ["ipv4", "ipv6"] as const) if (isObject(s) && typeof s[k] === "string") out[k] = s[k];
-  return out;
-}
-
-/**
- * What a line from `device` to `segment` can take (kind bus): the device's interfaces not drawn to the
- * bus yet (no line in `graph`) with their addresses (and the one in the segment's networks, if any), a
- * new interface id to offer, and the segment's networks. Undefined when a line cannot be drawn between
- * the two (not a device and a bus, or one without an id).
- */
-export async function tapChoices(graph: Graph, from: Key, to: Key): Promise<Tapping | undefined> {
-  const a = graph.nodes.find((n) => n.key === from);
-  const b = graph.nodes.find((n) => n.key === to);
-  const [device, segment] = a?.kind === "segment" ? [b, a] : [a, b];
-  if (device?.kind !== "device" || segment?.kind !== "segment" || device.id === undefined || segment.id === undefined) return undefined;
-  const facts = useWorkspace.getState().facts;
-  const networks = networksOf(facts, segment.index);
-  const d = items(facts, "devices")[device.index];
-  const interfaces: Tapping["interfaces"] = [];
-  for (const f of isObject(d) && Array.isArray(d.interfaces) ? d.interfaces : []) {
-    if (!isObject(f) || typeof f.id !== "string" || interfaces.some((x) => x.id === f.id)) continue;
-    const address = { ...(typeof f.ipv4 === "string" ? { ipv4: f.ipv4 } : {}), ...(typeof f.ipv6 === "string" ? { ipv6: f.ipv6 } : {}) };
-    const drawn = graph.edges.some((e) => e.type === TAP && e.source === device.key && e.sourcePort === f.id && e.target === segment.key);
-    if (drawn) continue;
-    let inNetwork: string | undefined;
-    for (const a of [address.ipv4, address.ipv6]) if (inNetwork === undefined && a !== undefined && (await inNetworks(a, networks))) inNetwork = a;
-    interfaces.push({ id: f.id, ...address, ...(inNetwork !== undefined ? { inNetwork } : {}) });
-  }
-  return { device: device.key, segment: segment.key, interfaces, fresh: nextInterface(facts, device.id), networks };
-}
-
-/**
- * A line from a device to a bus (kind bus): puts `iface` (declared if new) in the segment and gives it
- * `address` (`ipv6` if it has a `:`, else `ipv4`; none if empty). Nothing moves. Returns whether the
- * line is drawn now (the address is in the segment's networks), or false if nothing could be done.
- */
-export const drawTap = serial(drawTapNow);
-
-async function drawTapNow(elk: Elk, graph: Graph, device: Key, iface: string, segment: Key, address = ""): Promise<boolean> {
-  const d = graph.nodes.find((n) => n.key === device);
-  const s = graph.nodes.find((n) => n.key === segment);
-  if (d?.kind !== "device" || s?.kind !== "segment" || s.id === undefined || iface === "") return false;
-  const facts = useWorkspace.getState().facts;
-  const fields: Record<string, string> = address === "" ? {} : { [address.includes(":") ? "ipv6" : "ipv4"]: address };
-  const ops = joinSegment(facts, d.index, iface, s.id, fields);
-  if (ops.length > 0) await inPlace(elk, ops);
-  return address !== "" && (await inNetworks(address, networksOf(facts, s.index)));
 }
 
 /**

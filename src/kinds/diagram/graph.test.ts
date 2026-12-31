@@ -16,7 +16,7 @@ describe("toGraph: areas", () => {
     expect(framesOf(g, "device:r")).toEqual(["area:floor", "area:bldg", "area:campus"]);
   });
 
-  it("draws an area at the top when its parent is not an area or the parents loop (R-8, A-1)", () => {
+  it("draws an area at the top when its parent is not an area or the parents loop (R-6, A-1)", () => {
     const g = toGraph({
       areas: [
         { id: "a", parent: "b" },

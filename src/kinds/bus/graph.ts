@@ -58,7 +58,9 @@ function areasOf(doc: unknown): AreaFrame[] {
 }
 
 export function toBusGraph(doc: unknown, taps: readonly Tap[]): Graph {
-  const hosts = new Map(taps.map((t) => [`${t.interface}\u0000${t.segment}`, t.addresses]));
+  // The lines of each interface (drawnw-core: it belongs to the segment by its address).
+  const linesOf = new Map<string, Tap[]>();
+  for (const t of taps) linesOf.set(t.interface, [...(linesOf.get(t.interface) ?? []), t]);
   const areas = areasOf(doc);
   // Areas, devices and segments are found by the first item with the id, as the checker reports duplicates.
   const areaById = new Map<string, AreaFrame>();
@@ -95,20 +97,16 @@ export function toBusGraph(doc: unknown, taps: readonly Tap[]): Graph {
       portLabels: {},
       ...(home ? { area: home.label } : {}),
     };
-    // A line from each interface (the first with its id, as for U-2) to each bus it is in with an address.
+    // A line from each interface (the first with its id, as for U-2) to the bus it belongs to.
     const seen = new Set<string>();
     for (const [fi, f] of (Array.isArray(o.interfaces) ? o.interfaces : []).entries()) {
       const iface = isObject(f) ? f : {};
       const fid = str(iface.id);
       if (fid === undefined || seen.has(fid)) continue;
       seen.add(fid);
-      const joined = [...new Set(Array.isArray(iface.segments) ? iface.segments.flatMap((x) => (str(x) !== undefined ? [x as string] : [])) : [])];
-      for (const sid of joined) {
+      for (const { segment: sid, addresses } of linesOf.get(`/devices/${i}/interfaces/${fi}`) ?? []) {
         const segment = segmentById.get(sid);
         if (!segment) continue;
-        // Only an interface with an address in the segment's network (B-4); only those addresses shown.
-        const addresses = hosts.get(`/devices/${i}/interfaces/${fi}\u0000${sid}`);
-        if (!addresses) continue;
         if (!device.ports.includes(fid)) {
           device.ports.push(fid);
           device.portLabels[fid] = str(iface.name) ?? fid;

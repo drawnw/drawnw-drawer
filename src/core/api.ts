@@ -9,6 +9,7 @@ export function apiOf(core: typeof Core): CoreApi {
     check: (src, lang) => core.check(src, lang),
     applyEdits: (src, edits, lang) => core.applyEdits(src, edits, lang),
     checkLayout: (src, facts, lang) => core.checkLayout(src, facts ?? undefined, lang),
+    memberships: (facts) => core.memberships(facts),
     taps: (facts) => core.taps(facts),
     hostPart: (address, network, family) => core.hostPart(address, network, family),
   };

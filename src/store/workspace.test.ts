@@ -5,7 +5,7 @@ import { changedViews, isDirty, redoStep, UNDO_LIMIT, undoStep, useWorkspace } f
 
 const ws = () => useWorkspace.getState();
 const view = (id: string, title = id): View => ({ id, drawnwLayout: "0.1.0", source: "n.drawnw.yaml", kind: "diagram", title, show: {}, cells: [] });
-const facts = { text: 'drawnw: "0.3.0"\nnetwork: { id: n }\n', value: { drawnw: "0.3.0", network: { id: "n" } } };
+const facts = { text: 'drawnw: "0.4.0"\nnetwork: { id: n }\n', value: { drawnw: "0.4.0", network: { id: "n" } } };
 // What drawnw-core would return for an edit (the store does not read the text itself).
 const withArea = { text: `${facts.text}areas:\n  - id: area-1\n`, value: { ...facts.value, areas: [{ id: "area-1" }] } };
 const source = { name: "n.drawnw.yaml" };

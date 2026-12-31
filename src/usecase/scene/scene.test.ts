@@ -1,6 +1,6 @@
 import { parse } from "@drawnw/core";
 import ELK from "elkjs/lib/elk.bundled.js";
-import { taps as coreTaps } from "@drawnw/core";
+import { memberships as coreMemberships, taps as coreTaps } from "@drawnw/core";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,8 +9,8 @@ import { newView } from "@/view/read";
 import { planOf, sceneOf } from ".";
 
 const elk = new ELK();
-// The lines of kind bus, from drawnw-core in this thread (the app asks its worker).
-const taps = async (facts: unknown) => coreTaps(facts);
+// What drawnw-core reads from the addresses, in this thread (the app asks its worker).
+const taps = async (facts: unknown) => ({ memberships: coreMemberships(facts), taps: coreTaps(facts) });
 const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../../../drawnw-core"), "crates/drawnw-check/tests/fixtures");
 const reference = (() => {
   const p = parse(readFileSync(join(FIXTURES, "valid/reference_example.yaml"), "utf8"));

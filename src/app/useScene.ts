@@ -6,7 +6,7 @@ import { type Metrics, SizeProbe } from "@/diagram/SizeProbe";
 import type { Plan, Scene } from "@/shared/scene";
 import { looseOf, useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
-import { coreTaps } from "@/usecase/command/addresses";
+import { coreAddresses } from "@/usecase/command/addresses";
 import { NO_LOOSE, placeOf, planOf, remoteElk } from "@/usecase/scene";
 
 export function useScene(onError: (message: string) => void) {
@@ -20,7 +20,7 @@ export function useScene(onError: (message: string) => void) {
   useEffect(() => {
     if (!view) return;
     let current = true;
-    planOf(remoteElk, coreTaps, facts, view, loose).then(
+    planOf(remoteElk, coreAddresses, facts, view, loose).then(
       (p) => current && setPlan(p),
       (e: Error) => current && onError(e.message),
     );

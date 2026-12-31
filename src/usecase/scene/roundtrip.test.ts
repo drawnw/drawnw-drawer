@@ -22,7 +22,7 @@ const files = ["valid", "invalid", "warning"].flatMap((d) =>
 
 async function arrange(facts: unknown, sizes: (key: string) => Sizes[string] | undefined) {
   const kind = kindOf("diagram")!;
-  const board = kind.board(kind.graph(facts, { keys: [], areas: {} }, []));
+  const board = kind.board(kind.graph(facts, { keys: [], areas: {} }, { memberships: [], taps: [] }));
   const seen = visible(board, {});
   const { grid, auto } = resolve(board, seen.items, []);
   const autoCoords = await autoArrange(elk, board, auto, seen.items, seen.links);

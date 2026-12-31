@@ -1,6 +1,6 @@
 import { parse } from "@drawnw/core";
 import ELK from "elkjs/lib/elk.bundled.js";
-import { taps as coreTaps } from "@drawnw/core";
+import { memberships as coreMemberships, taps as coreTaps } from "@drawnw/core";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -12,12 +12,12 @@ import { useWorkspace } from "@/store/workspace";
 import { newView } from "@/view/read";
 import { planOf, sceneOf } from "../scene";
 import { applyDrop, dropPart, planDrop } from "./drag";
-import { deleteElement, deleteItem, drawLine, drawTap, newSegment, renameElement, renameIface, tapChoices } from "./edit";
+import { changeFacts, deleteElement, deleteItem, drawLine, newSegment, renameElement, renameIface } from "./edit";
 import { addView, editView, freeTitle, redo, removeView, undo } from "./views";
 
 const elk = new ELK();
-// The lines of kind bus, from drawnw-core in this thread (the app asks its worker).
-const taps = async (facts: unknown) => coreTaps(facts);
+// What drawnw-core reads from the addresses, in this thread (the app asks its worker).
+const taps = async (facts: unknown) => ({ memberships: coreMemberships(facts), taps: coreTaps(facts) });
 const FIXTURES = join(process.env.DRAWNW_CORE_DIR ?? join(import.meta.dirname, "../../../../drawnw-core"), "crates/drawnw-check/tests/fixtures");
 const referenceText = readFileSync(join(FIXTURES, "valid/reference_example.yaml"), "utf8");
 const reference = (() => {
@@ -227,7 +227,7 @@ describe("edit", () => {
   });
 
   it("renames the cell of a ? at a renamed interface", async () => {
-    const text = 'drawnw: "0.3.0"\nnetwork: { id: n }\ndevices:\n  - id: d\n    interfaces:\n      - id: e0\nlinks:\n  - type: cable\n    endpoints:\n      - { device: d, interface: e0 }\n      - { unknown: true }\n';
+    const text = 'drawnw: "0.4.0"\nnetwork: { id: n }\ndevices:\n  - id: d\n    interfaces:\n      - id: e0\nlinks:\n  - type: cable\n    endpoints:\n      - { device: d, interface: e0 }\n      - { unknown: true }\n';
     ws().reset({ text, value: parse(text).value }, source, [view("a", { cells: [{ key: "unknown:d/e0", cell: { row: 0, column: 0 } }] })]);
     await renameIface(0, 0, "zz");
     expect(shown().cells[0]!.key).toBe("unknown:d/zz");
@@ -278,61 +278,19 @@ describe("dragging in a bus view", () => {
 });
 
 describe("lines to buses", () => {
-  type Iface = { id: string; ipv4?: string; segments?: string[] };
-  const ifaceOf = (device: string, id: string) =>
-    ((ws().facts as { devices: { id: string; interfaces?: Iface[] }[] }).devices.find((d) => d.id === device)!.interfaces ?? []).find((f) => f.id === id);
-
-  it("offers the device's interfaces not drawn to the bus yet, with their addresses, a new one and the networks", async () => {
+  it("follow the interfaces' addresses: an address in a segment draws a line; deleting a line does nothing", async () => {
     ws().reset(bus, busSource, [busView()]);
-    const { graph } = await planOf(elk, taps, busFacts, shown());
-    expect(await tapChoices(graph, "segment:hq-guest", "device:hq-rt01")).toEqual({
-      device: "device:hq-rt01",
-      segment: "segment:hq-guest",
-      interfaces: [{ id: "wan1", ipv4: "203.0.113.10/30" }, { id: "lan1", ipv4: "10.0.10.1/24" }],
-      fresh: "if-1",
-      networks: { ipv4: "10.0.20.0/24" },
-    });
-    // In the segment without an address: offered. Drawn already (vlan10): not.
-    expect((await tapChoices(graph, "device:hq-core01", "segment:hq-staff"))!.interfaces.map((f) => f.id)).toEqual(["port1", "port47", "vlan20"]);
-    expect(await tapChoices(graph, "device:hq-rt01", "device:hq-core01")).toBeUndefined();
-  });
-
-  it("puts an interface in a segment with its address, drawing the line; deleting it keeps the address; nothing moves", async () => {
-    ws().reset(bus, busSource, [busView(), view("b")]);
     const before = await planOf(elk, taps, busFacts, shown());
-    expect(await drawTap(elk, before.graph, "device:hq-rt01", "lan2", "segment:hq-guest", "10.0.20.254")).toBe(true);
-    expect(ifaceOf("hq-rt01", "lan2")).toEqual({ id: "lan2", ipv4: "10.0.20.254", segments: ["hq-guest"] });
-    // The frames arranged automatically got their cells first: nothing already drawn moved.
+    const lines = (g: { edges: { type?: string }[] }) => g.edges.filter((e) => e.type === "tap").length;
+    // The router's lan2 has no address: an address in hq-guest's network draws a line to it.
+    const d = (busFacts as { devices: { id: string }[] }).devices.findIndex((x) => x.id === "hq-rt01");
+    await changeFacts([{ op: "insert", pointer: `/devices/${d}/interfaces/-`, value: { id: "lan2", ipv4: "10.0.20.254/24" } }]);
     const after = await planOf(elk, taps, ws().facts, shown());
-    for (const k of before.items) expect(after.grid[k], k).toEqual(before.grid[k]);
-    const tap = after.graph.edges.find((e) => e.source === "device:hq-rt01" && e.target === "segment:hq-guest")!;
-    expect(tap.addresses).toEqual([".254"]);
+    expect(lines(after.graph)).toBe(lines(before.graph) + 1);
+    const tap = after.graph.edges.find((e) => e.type === "tap" && e.sourcePort === "lan2")!;
+    expect(tap.target).toBe("segment:hq-guest");
     await deleteElement(elk, "a", after.graph, tap.key);
-    expect(ifaceOf("hq-rt01", "lan2")).toEqual({ id: "lan2", ipv4: "10.0.20.254" });
-  });
-
-  it("sets the address of an interface in the segment already, and draws it", async () => {
-    ws().reset(bus, busSource, [busView()]);
-    const { graph } = await planOf(elk, taps, busFacts, shown());
-    expect(await drawTap(elk, graph, "device:hq-floor01", "port1", "segment:hq-staff", "10.0.10.3")).toBe(true);
-    expect(ifaceOf("hq-floor01", "port1")).toEqual({ id: "port1", segments: ["hq-staff", "hq-guest"], ipv4: "10.0.10.3" });
-    expect((await planOf(elk, taps, ws().facts, shown())).items).toContain("device:hq-floor01");
-  });
-
-  it("puts it in the segment but draws no line for an address outside its network, or none", async () => {
-    ws().reset(bus, busSource, [busView()]);
-    const { graph } = await planOf(elk, taps, busFacts, shown());
-    expect(await drawTap(elk, graph, "device:hq-rt01", "wan1", "segment:hq-guest")).toBe(false);
-    expect(ifaceOf("hq-rt01", "wan1")).toEqual({ id: "wan1", ipv4: "203.0.113.10/30", segments: ["hq-guest"] });
-    expect(await drawTap(elk, graph, "device:hq-rt01", "lan9", "segment:hq-guest", "192.0.2.1")).toBe(false);
-    expect(ifaceOf("hq-rt01", "lan9")).toEqual({ id: "lan9", ipv4: "192.0.2.1", segments: ["hq-guest"] });
-  });
-
-  it("writes an address with a : as IPv6", async () => {
-    ws().reset(bus, busSource, [busView()]);
-    const { graph } = await planOf(elk, taps, busFacts, shown());
-    await drawTap(elk, graph, "device:hq-rt01", "lan1", "segment:hq-guest", "2001:db8::1");
-    expect(ifaceOf("hq-rt01", "lan1")).toMatchObject({ ipv4: "10.0.10.1/24", ipv6: "2001:db8::1" });
+    expect(ws().text).toContain("10.0.20.254/24");
   });
 
   it("adds a new segment to what every bus view draws, not to a diagram's regions", async () => {

@@ -71,30 +71,35 @@ test("the diagrams and the bus views have tabs of their own; adding in one adds 
   await expect(page.getByTestId("part-area")).toHaveCount(0);
 });
 
-test("a line drawn from a device to a bus puts an interface in the segment with its address; deleting it takes it out", async ({ page }) => {
+test("a line to a bus follows the interface's address: written in the properties, not drawn or deleted by hand", async ({ page }) => {
   await openBusView(page);
   const before = await taps(page).count();
+  // Drawn by hand from a device to a bus: nothing, and the screen says how lines come.
   await node(page, "device:hq-rt01").hover();
   await node(page, "device:hq-rt01").locator(".grip-left").hover();
   await page.mouse.down();
   const guest = await settledBox(page, "segment:hq-guest");
   await page.mouse.move(guest.x + guest.width - 20, guest.y + guest.height / 2, { steps: 10 });
   await page.mouse.up();
-  // Asked which interface and its address: the router's first, with its address.
-  await expect(page.getByTestId("tap-interface")).toHaveValue("wan1");
-  await expect(page.getByTestId("tap-address")).toHaveValue("203.0.113.10/30");
-  await page.getByTestId("tap-interface").fill("lan2");
-  await page.getByTestId("tap-address").fill("10.0.20.254");
-  await page.getByTestId("tap-confirm").click();
+  await expect(page.getByTestId("notice")).toContainText("アドレスはプロパティで書きます");
+  await expect(taps(page)).toHaveCount(before);
+
+  // The router's WAN interface given an address in the guests' network: it belongs there, and a line is drawn.
+  await node(page, "device:hq-rt01").click();
+  await expect(page.getByTestId("iface-segment").first()).toContainText("なし");
+  await page.getByTestId("prop-if-ipv4-0").fill("10.0.20.254/24");
+  await page.getByTestId("prop-if-ipv4-0").press("Enter");
   await expect(taps(page)).toHaveCount(before + 1);
   await expect(page.getByTestId("tap-addresses").filter({ hasText: /^\.254$/ })).toHaveCount(1);
-  expect(await yaml(page)).toContain("ipv4: 10.0.20.254");
+  await expect(page.getByTestId("iface-segment").first()).toHaveText("hq-guest (アドレスから)");
+  expect(await yaml(page)).toContain("ipv4: 10.0.20.254/24");
 
+  // A line cannot be deleted: it is there because of the address.
   await page.locator(".react-flow__controls-fitview").click();
   await page.locator(".react-flow__edge-tap").last().click({ force: true });
   await expect(page.getByTestId("tap-props")).toBeVisible();
   await page.keyboard.press("Delete");
-  await expect(taps(page)).toHaveCount(before);
+  await expect(taps(page)).toHaveCount(before + 1);
 });
 
 test("a bus view dragged is the same after saving and opening again", async ({ page }) => {

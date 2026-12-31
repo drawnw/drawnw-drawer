@@ -1,7 +1,8 @@
 // The properties panel: edits the selected element, or the network when nothing is.
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Graph, TAP } from "@/shared/drawing";
+import type { Membership } from "@/shared/taps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DocOp } from "@/model/docop";
@@ -12,6 +13,7 @@ import { addCircuit, DEVICE_ROLES, declareInterfaces, setField } from "@/model/o
 import { pointer } from "@/model/docop";
 import { T } from "@/app/text";
 import { useWorkspace } from "@/store/workspace";
+import { coreMemberships } from "@/usecase/command/addresses";
 import { changeFacts, deleteShown, renameElement, renameIface } from "@/usecase/command/edit";
 import { useUiStore } from "@/store/ui";
 import { CheckField, SelectField, TextField } from "./fields";
@@ -112,34 +114,47 @@ function InterfaceProps({ device, index, iface }: { device: number; index: numbe
         )}
       </div>
       <TextField label="名前 (name)" value={iface.name} onCommit={set(p("name"))} testId={`prop-if-name-${index}`} />
-      <TextField label="IPv4" value={iface.ipv4} onCommit={set(p("ipv4"))} />
-      <TextField label="IPv6" value={iface.ipv6} onCommit={set(p("ipv6"))} />
+      <TextField label="IPv4" value={iface.ipv4} onCommit={set(p("ipv4"))} testId={`prop-if-ipv4-${index}`} />
+      <TextField label="IPv6" value={iface.ipv6} onCommit={set(p("ipv6"))} testId={`prop-if-ipv6-${index}`} />
       <TextField label="LAG" value={iface.lag} onCommit={set(p("lag"))} />
       <CheckField label="管理用 (mgmt)" value={iface.mgmt} onChange={set(p("mgmt"))} />
-      <InterfaceSegments device={device} index={index} iface={iface} />
+      <InterfaceSegments device={device} index={index} />
       <TextField label="補足 (description)" value={iface.description} onCommit={set(p("description"))} />
     </div>
   );
 }
 
-/** Assigning an interface to segments. */
-function InterfaceSegments({ device, index, iface }: { device: number; index: number; iface: Record<string, unknown> }) {
-  const value = useWorkspace((s) => s.facts);
-  const ids = items(value, "segments").flatMap((g) => (isObject(g) && str(g.id) ? [str(g.id)!] : []));
-  const current = arr(iface.segments);
-  // Ids that are not segments are kept and shown (the checker reports them).
-  const all = [...ids, ...current.filter((x): x is string => typeof x === "string" && !ids.includes(x))];
-  if (all.length === 0) return null;
-  const toggle = (id: string, on: boolean | undefined) => {
-    const next = on ? [...current, id] : current.filter((x) => x !== id);
-    apply(setField(doc(), ["devices", device, "interfaces", index, "segments"], next.length > 0 ? next : undefined));
-  };
+/**
+ * Which segment each interface belongs to, read by drawnw-core from the addresses (drawnw spec
+ * §7), again whenever the facts change.
+ */
+function useMemberships(): readonly Membership[] {
+  const facts = useWorkspace((s) => s.facts);
+  const [memberships, setMemberships] = useState<readonly Membership[]>([]);
+  useEffect(() => {
+    let current = true;
+    coreMemberships(facts).then(
+      (m) => current && setMemberships(m),
+      () => current && setMemberships([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [facts]);
+  return memberships;
+}
+
+/** The segment an interface belongs to, from its addresses: shown, not chosen. */
+function InterfaceSegments({ device, index }: { device: number; index: number }) {
+  const memberships = useMemberships();
+  const m = memberships.find((x) => x.interface === pointer("devices", device, "interfaces", index));
+  const text = m?.segment !== undefined ? T.segmentByAddress(m.segment) : m && m.candidates.length > 1 ? T.segmentUndecided(m.candidates) : T.segmentNone;
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">セグメント (segments)</span>
-      {all.map((id) => (
-        <CheckField key={id} label={id} value={current.includes(id)} onChange={(on) => toggle(id, on)} />
-      ))}
+      <span className="text-xs text-muted-foreground">セグメント</span>
+      <span className="text-sm" data-testid="iface-segment">
+        {text}
+      </span>
     </div>
   );
 }
@@ -320,7 +335,6 @@ export function Properties({ graph }: { graph: Graph }) {
     };
     if (tap) {
       body = <TapProps device={labelOf(tap.source)} iface={tap.sourcePort ?? ""} segment={labelOf(tap.target)} />;
-      deletable = true;
     } else if (node?.kind === "unknown" || node?.kind === "none") {
       const [title, mark] = node.kind === "unknown" ? [T.unknownEndpoint, "?"] : [T.noneEndpoint, "×"];
       body = (

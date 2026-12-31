@@ -16,7 +16,7 @@ function write(view: View, facts: unknown): string {
 }
 
 // The example of spec layout/reference.md.
-const EXAMPLE = `drawnwLayout: "0.3.0"
+const EXAMPLE = `drawnwLayout: "0.4.0"
 source: network.drawnw.yaml
 kind: diagram
 title: 本社 物理構成図
@@ -48,14 +48,14 @@ const FACTS = {
 describe("reading a view", () => {
   it("tells a view file by drawnwLayout at the top", () => {
     expect(isViewValue(parse(EXAMPLE))).toBe(true);
-    expect(isViewValue({ drawnw: "0.3.0", network: { id: "n" } })).toBe(false);
+    expect(isViewValue({ drawnw: "0.4.0", network: { id: "n" } })).toBe(false);
     expect(isViewValue("text")).toBe(false);
   });
 
   it("reads the items, the show and the cells by key", () => {
     const view = opened(EXAMPLE);
     expect(view.file?.text).toBe(EXAMPLE);
-    expect(view).toMatchObject({ id: "v1", drawnwLayout: "0.3.0", source: "network.drawnw.yaml", kind: "diagram", title: "本社 物理構成図" });
+    expect(view).toMatchObject({ id: "v1", drawnwLayout: "0.4.0", source: "network.drawnw.yaml", kind: "diagram", title: "本社 物理構成図" });
     expect(view.show).toEqual({ include: { areas: ["hq"] }, exclude: { roles: ["client"] }, segments: ["hq-staff"], links: ["cable", "carrier"] });
     expect(view.cells.map((c) => [c.key, c.cell.row, c.cell.column])).toEqual([
       ["area:hq", 0, 0],
@@ -110,7 +110,7 @@ describe("writing a view", () => {
 
   it("leaves out an empty show, no layout, and cells it cannot name", () => {
     const view = { ...newView("v", "network.drawnw.yaml", "空の図"), cells: [{ key: "device@3", cell: { row: 0, column: 0 } }] };
-    expect(write(view, {})).toBe('drawnwLayout: "0.3.0"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
+    expect(write(view, {})).toBe('drawnwLayout: "0.4.0"\nsource: network.drawnw.yaml\nkind: diagram\ntitle: 空の図\n');
   });
 
   const COMMENTED = EXAMPLE.replace("layout:\n", "# 置き場所\nlayout:\n").replace("{ device: hq-rt01, row: 0, column: 0 }", "{ device: hq-rt01, row: 0, column: 0 }  # ルーター");
@@ -140,13 +140,13 @@ describe("writing a view", () => {
   });
 
   it("keeps the version of the file", () => {
-    const old = EXAMPLE.replace('"0.3.0"', '"0.3.7"');
+    const old = EXAMPLE.replace('"0.4.0"', '"0.3.7"');
     expect(write({ ...opened(old), title: "T" }, FACTS)).toBe(old.replace("title: 本社 物理構成図", "title: T"));
   });
 });
 
 // The bus example of spec layout/reference.md.
-const BUS = `drawnwLayout: "0.3.0"
+const BUS = `drawnwLayout: "0.4.0"
 source: network.drawnw.yaml
 kind: bus
 title: 本社 BUS図

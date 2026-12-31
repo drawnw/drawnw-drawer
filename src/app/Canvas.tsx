@@ -15,7 +15,6 @@ import { edgeTypes, nodeTypes } from "@/diagram/types";
 import { type FlowEdge, type FlowNode, focusOf } from "@/diagram/flow";
 import { SegmentRegions } from "@/diagram/SegmentRegions";
 import { SegmentLegend } from "@/panels/SegmentLegend";
-import { TapDialog } from "@/panels/TapDialog";
 import { draggedPart, readPart } from "@/panels/partList";
 import type { Box } from "@/shared/grid";
 import type { Scene } from "@/shared/scene";
@@ -24,7 +23,7 @@ import { useUiStore } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { cn } from "@/lib/utils";
 import { applyDrop, type Drop, dropPart, planDrop, previewPart } from "@/usecase/command/drag";
-import { deleteShown, drawLine, tapChoices } from "@/usecase/command/edit";
+import { deleteShown, drawLine } from "@/usecase/command/edit";
 import { remoteElk } from "@/usecase/scene";
 import { openChosen } from "./open";
 import { T } from "./text";
@@ -110,13 +109,9 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
       const from = state.fromNode?.id;
       const to = nodeAt(event);
       if (!from || !to || !scene || view === null) return;
-      // A bus view: a line from a device to a bus puts one of its interfaces in the segment.
+      // A bus view draws a line where an interface's address is in a segment: lines are not drawn by hand.
       if (kind === "bus") {
-        if (from === to) return;
-        void tapChoices(scene.graph, from, to).then((choices) => {
-          if (choices) useUiStore.getState().setTapping(choices);
-          else useUiStore.getState().setNotice(T.cannotTap);
-        });
+        if (from !== to) useUiStore.getState().setNotice(T.busLinesByAddress);
         return;
       }
       // Nothing moves in any view: a line is added to the diagrams as they are.
@@ -291,7 +286,6 @@ export function Canvas({ nodes, edges, scene }: { nodes: FlowNode[]; edges: Flow
           </ViewportPortal>
         )}
       </ReactFlow>
-      <TapDialog graph={scene?.graph} />
       {nodes.length === 0 && (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{T.dropHint}</p>
       )}

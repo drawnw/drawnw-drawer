@@ -1,4 +1,4 @@
-import { taps } from "@drawnw/core";
+import { memberships, taps } from "@drawnw/core";
 import { describe, expect, it } from "vitest";
 import { bus } from "./index";
 
@@ -6,11 +6,11 @@ import { bus } from "./index";
 const FACTS = {
   areas: [{ id: "hq", name: "本社" }, { id: "hq-1f", name: "本社 1F", parent: "hq" }, { id: "hq-3f", parent: "hq" }],
   devices: [
-    { id: "hq-rt01", area: "hq-1f", role: "router", interfaces: [{ id: "wan1", ipv4: "203.0.113.10/30" }, { id: "lan1", name: "LAN1", ipv4: "10.0.10.1/24", ipv6: "2001:db8:10::1", segments: ["hq-staff"] }] },
-    { id: "hq-floor01", area: "hq-3f", role: "l2switch", interfaces: [{ id: "port1", segments: ["hq-staff", "hq-guest", "nowhere"] }] },
-    { id: "hq-core01", area: "hq-1f", role: "l3switch", interfaces: [{ id: "vlan10", ipv4: "10.0.10.2/24", segments: ["hq-staff"] }, { id: "vlan20", ipv4: "10.0.20.2/24", ipv6: "2001:db8:99::2", segments: ["hq-staff", "hq-guest"] }] },
+    { id: "hq-rt01", area: "hq-1f", role: "router", interfaces: [{ id: "wan1", ipv4: "203.0.113.10/30" }, { id: "lan1", name: "LAN1", ipv4: "10.0.10.1/24", ipv6: "2001:db8:10::1" }] },
+    { id: "hq-floor01", area: "hq-3f", role: "l2switch", interfaces: [{ id: "port1" }] },
+    { id: "hq-core01", area: "hq-1f", role: "l3switch", interfaces: [{ id: "vlan10", ipv4: "10.0.10.2/24" }, { id: "vlan20", ipv4: "10.0.20.2/24", ipv6: "2001:db8:99::2" }] },
     { id: "br-rt01", area: "br01", role: "router", interfaces: [{ id: "wan1", ipv4: "198.51.100.20/30" }] },
-    { id: "loose", interfaces: [{ id: "e0", ipv4: "10.0.20.9", segments: ["hq-guest"] }] },
+    { id: "loose", interfaces: [{ id: "e0", ipv4: "10.0.20.9" }] },
   ],
   links: [{ type: "cable", endpoints: [{ device: "hq-rt01", interface: "lan1" }, { device: "hq-floor01", interface: "port1" }] }],
   segments: [
@@ -20,7 +20,7 @@ const FACTS = {
 };
 
 describe("kind bus", () => {
-  const graph = bus.graph(FACTS, { keys: [], areas: {} }, taps(FACTS));
+  const graph = bus.graph(FACTS, { keys: [], areas: {} }, { memberships: memberships(FACTS), taps: taps(FACTS) });
   const node = (key: string) => graph.nodes.find((n) => n.key === key);
 
   it("draws segments as buses, with their VLAN and networks", () => {

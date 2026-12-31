@@ -10,7 +10,7 @@ export interface AreaFrame {
   label: string;
   /**
    * Key of the frame this one is drawn in (`areas[].parent`). None at the top, and also when the
-   * parent is not an area or the parents loop back (R-8, A-1): such an area is drawn at the top.
+   * parent is not an area or the parents loop back (R-6, A-1): such an area is drawn at the top.
    */
   parent?: string;
 }
@@ -30,6 +30,8 @@ export type GraphNode =
       portLabels: Record<string, string>;
       /** Kind bus: the name of its area, shown under its own (spec §4 bus). */
       area?: string;
+      /** Kind diagram: the segments its interfaces belong to, from their addresses (for the regions, S-5). */
+      segments?: string[];
     }
   | { kind: "cloud"; key: string; index: number; id?: string; label: string; cloudKind?: string }
   /**

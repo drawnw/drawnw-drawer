@@ -1,17 +1,10 @@
 // Segment membership and colours.
-import { arr, isObject, items, str } from "@/model/draft";
+import { isObject, items, str } from "@/model/draft";
 import type { Graph } from "@/shared/drawing";
 
-/** Device node keys whose interfaces belong to the segment. */
-export function segmentMembers(doc: unknown, graph: Graph, segmentId: string): string[] {
-  const keys: string[] = [];
-  for (const n of graph.nodes) {
-    if (n.kind !== "device") continue;
-    const d = items(doc, "devices")[n.index];
-    const inSegment = isObject(d) && arr(d.interfaces).some((f) => isObject(f) && arr(f.segments).includes(segmentId));
-    if (inSegment) keys.push(n.key);
-  }
-  return keys;
+/** Device node keys whose interfaces belong to the segment (from their addresses, drawnw-core). */
+export function segmentMembers(graph: Graph, segmentId: string): string[] {
+  return graph.nodes.flatMap((n) => (n.kind === "device" && n.segments?.includes(segmentId) ? [n.key] : []));
 }
 
 export function segmentIds(doc: unknown): { index: number; id?: string; label: string }[] {

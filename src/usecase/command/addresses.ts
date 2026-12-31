@@ -1,16 +1,14 @@
-// Addresses as drawnw-core reads them (the same reading as the checker's W-2 and W-5): the lines
-// of kind bus, and whether an address is in a segment's networks.
+// What drawnw-core reads from the addresses (the same reading as the checker's W-2, W-5 and W-8):
+// which segment each interface belongs to, and the lines of kind bus.
 import { coreClient } from "@/core/client";
-import type { Taps } from "../scene";
+import type { Membership } from "@/shared/taps";
+import type { Addresses } from "../scene";
 
-/** The lines of kind bus in the facts, found in the core worker. */
-export const coreTaps: Taps = (facts) => coreClient().call("taps", facts);
+/** Memberships and the lines of kind bus in the facts, read in the core worker. */
+export const coreAddresses: Addresses = async (facts) => {
+  const [memberships, taps] = await Promise.all([coreClient().call("memberships", facts), coreClient().call("taps", facts)]);
+  return { memberships, taps };
+};
 
-/** Whether `address` is in one of `networks` (spec §4 bus B-4): a line to the bus is drawn for it. */
-export async function inNetworks(address: string, networks: { ipv4?: string; ipv6?: string }): Promise<boolean> {
-  for (const family of ["ipv4", "ipv6"] as const) {
-    const network = networks[family];
-    if (network !== undefined && (await coreClient().call("hostPart", address, network, family)) !== undefined) return true;
-  }
-  return false;
-}
+/** Which segment each interface with an address belongs to, read in the core worker. */
+export const coreMemberships = (facts: unknown): Promise<Membership[]> => coreClient().call("memberships", facts);

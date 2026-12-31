@@ -10,7 +10,7 @@ export function SegmentRegions({ facts, scene, segments }: { facts: unknown; sce
     const segs = segmentIds(facts).filter((s) => s.id !== undefined && segments.includes(s.id));
     // Each further region is drawn a little wider, so regions around the same device nest.
     return segs.flatMap((s, nth) => {
-      const boxes = segmentMembers(facts, scene.graph, s.id!).flatMap((k) => {
+      const boxes = segmentMembers(scene.graph, s.id!).flatMap((k) => {
         const b = scene.items.has(k) ? scene.coords[k] : undefined;
         return b ? [b] : [];
       });

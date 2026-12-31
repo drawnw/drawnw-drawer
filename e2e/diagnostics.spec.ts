@@ -8,7 +8,7 @@ const yaml = (page: Page) => page.evaluate(() => (globalThis as unknown as { __d
 
 test("marks the element of an error and focuses it from the problems list", async ({ page }) => {
   await page.goto("/");
-  await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "invalid/R-1_skips_R-7_when_area_unknown.yaml"));
+  await page.getByTestId("open-input").setInputFiles(join(FIXTURES, "invalid/R-1_unknown_area.yaml"));
   // d refers to an area that does not exist: it is drawn in the unassigned frame, marked red.
   await expect(node(page, "device:d")).toHaveClass(/diag-error/);
   await expect(node(page, "area:hq")).not.toHaveClass(/diag-/);
@@ -61,9 +61,9 @@ test("creates a circuit from a carrier link", async ({ page }) => {
 
 const payload = (name: string, text: string) => ({ name, mimeType: "text/yaml", buffer: Buffer.from(text) });
 
-test("a bus line is drawn exactly where the checker finds the address in the segment", async ({ page }) => {
+test("a bus line is drawn exactly where the interface belongs to the segment by its address, as the checker reads it", async ({ page }) => {
   const facts = [
-    'drawnw: "0.3.0"',
+    'drawnw: "0.4.0"',
     "network: { id: n }",
     "areas:",
     "  - id: a",
@@ -71,32 +71,32 @@ test("a bus line is drawn exactly where the checker finds the address in the seg
     "  - id: d",
     "    area: a",
     "    interfaces:",
-    "      - { id: zero, ipv4: 10.0.0.01, segments: [s] }",
-    "      - { id: prefix, ipv4: 10.0.0.5/99, segments: [s] }",
-    "      - { id: outside, ipv4: 10.0.9.1, segments: [s] }",
-    "      - { id: ok, ipv4: 10.0.0.7/24, segments: [s] }",
-    "      - { id: zone, ipv6: fe80::1%eth0, segments: [s6] }",
+    "      - { id: zero, ipv4: 10.0.0.01 }",
+    "      - { id: prefix, ipv4: 10.0.0.5/99 }",
+    "      - { id: outside, ipv4: 10.0.9.1 }",
+    "      - { id: ok, ipv4: 10.0.0.7/24 }",
+    "      - { id: zone, ipv6: fe80::1%eth0 }",
     "segments:",
     "  - { id: s, areas: [a], ipv4: 10.0.0.0/24 }",
     "  - { id: s6, areas: [a], ipv6: fe80::/64 }",
     "",
   ].join("\n");
-  const view = 'drawnwLayout: "0.3.0"\nsource: n.drawnw.yaml\nkind: bus\ntitle: B\nshow:\n  segments: [s, s6]\n';
+  const view = 'drawnwLayout: "0.4.0"\nsource: n.drawnw.yaml\nkind: bus\ntitle: B\nshow:\n  segments: [s, s6]\n';
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles([payload("n.drawnw.yaml", facts), payload("b.drawnw-layout.yaml", view)]);
   await expect(node(page, "segment:s")).toBeVisible();
   await expect(page.getByTestId("status")).toContainText("エラー 0 件 / 警告 4 件");
   await page.getByTestId("problems-toggle").click();
   const rules = await page.getByTestId("problem").locator("span.font-mono").filter({ hasText: /^W-/ }).allTextContents();
-  // Leading zero and prefix 99: not addresses (W-2); outside the segment: W-5; a zone ID: W-3 (link-local).
-  expect(rules.sort()).toEqual(["W-2", "W-2", "W-3", "W-5"]);
+  // Leading zero and prefix 99: not addresses (W-2); in no segment's network: W-8; a zone ID: W-3 (link-local).
+  expect(rules.sort()).toEqual(["W-2", "W-2", "W-3", "W-8"]);
   // Lines only where an address is in the segment: ok (.7) and the zone ID read as fe80::1 (::1).
   await expect(page.getByTestId("tap-addresses")).toHaveText([".7", "::1"]);
 });
 
 test("view files are checked: their schema, and their cells against the facts, under a heading of their own", async ({ page }) => {
   const reference = readFileSync(join(FIXTURES, "valid/reference_example.yaml"), "utf8");
-  const head = 'drawnwLayout: "0.3.0"\nsource: reference_example.yaml\nkind: diagram\n';
+  const head = 'drawnwLayout: "0.4.0"\nsource: reference_example.yaml\nkind: diagram\n';
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles([
     payload("reference_example.yaml", reference),
@@ -104,11 +104,11 @@ test("view files are checked: their schema, and their cells against the facts, u
     payload("b.drawnw-layout.yaml", `${head}title: B\ncolor: red\n`),
   ]);
   await expect(node(page, "device:hq-rt01")).toBeVisible();
-  // The reference example has two W-1 of its own.
-  await expect(page.getByTestId("status")).toContainText("エラー 1 件 / 警告 4 件");
+  // The reference example has two W-8 (its WAN addresses) and two W-1 of its own.
+  await expect(page.getByTestId("status")).toContainText("エラー 1 件 / 警告 6 件");
   await page.getByTestId("problems-toggle").click();
   const list = page.getByTestId("problems");
-  await expect(list.locator("li")).toHaveText([/^drawnw ファイル$/, /^W-1/, /^W-1/, /^ビュー: A$/, /^LW-2.*hq-rt99/, /^LW-1.*hq-rt01/, /^ビュー: B$/, /^SCHEMA.*color/]);
+  await expect(list.locator("li")).toHaveText([/^drawnw ファイル$/, /^W-/, /^W-/, /^W-/, /^W-/, /^ビュー: A$/, /^LW-2.*hq-rt99/, /^LW-1.*hq-rt01/, /^ビュー: B$/, /^SCHEMA.*color/]);
   // A view's problem shows that view.
   await page.getByTestId("problem").last().click();
   await expect(page.getByRole("tab", { name: "B", selected: true })).toBeVisible();
