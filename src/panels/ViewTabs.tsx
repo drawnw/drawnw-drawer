@@ -1,13 +1,15 @@
-// The tabs of the views: one tab per view. Editing, they can also be added,
-// copied, renamed (double click) and removed; viewing, only switched.
-import { Copy, Plus, Rows3, X } from "lucide-react";
+// The tabs of the views of one kind (the diagrams, or the bus views): one tab per view. Editing,
+// they can also be added (of that kind), copied, renamed (double click) and removed; viewing, only switched.
+import { Copy, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { T } from "@/app/text";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
-import { addView, duplicateView, editView, removeView } from "@/usecase/command/views";
+import { type KindTab, viewsOf } from "@/usecase/command/tabs";
+import { duplicateView, editView, removeView } from "@/usecase/command/views";
+import { addOf } from "./addView";
 
 function Title({ id, title, editing }: { id: string; title: string; editing: boolean }) {
   const [renaming, setRenaming] = useState(false);
@@ -38,8 +40,9 @@ function Title({ id, title, editing }: { id: string; title: string; editing: boo
   );
 }
 
-export function ViewTabs({ editing }: { editing: boolean }) {
-  const views = useWorkspace((s) => s.views);
+export function ViewTabs({ tab, editing }: { tab: KindTab; editing: boolean }) {
+  const all = useWorkspace((s) => s.views);
+  const views = viewsOf(all, tab);
   const active = useSession((s) => s.activeView);
   const setActive = useSession((s) => s.setActiveView);
   return (
@@ -53,18 +56,13 @@ export function ViewTabs({ editing }: { editing: boolean }) {
           onClick={() => setActive(v.id)}
           className={cn("flex max-w-48 cursor-pointer items-center gap-1 px-3 py-1.5", v.id === active ? "border-b-2 border-primary font-semibold" : "text-muted-foreground")}
         >
-          {v.kind === "bus" && (
-            <span className="rounded-sm border px-1 text-[0.625rem] leading-4 text-muted-foreground" data-testid={`view-kind-${v.id}`}>
-              {T.busBadge}
-            </span>
-          )}
           <Title id={v.id} title={v.title} editing={editing} />
           {editing && v.id === active && (
             <>
               <Button variant="ghost" size="icon" className="size-5" aria-label={T.duplicateView} title={T.duplicateView} onClick={(e) => (e.stopPropagation(), duplicateView(v.id))} data-testid="view-duplicate">
                 <Copy className="size-3" />
               </Button>
-              {views.length > 1 && (
+              {all.length > 1 && (
                 <Button variant="ghost" size="icon" className="size-5" aria-label={T.deleteView} title={T.deleteView} onClick={(e) => (e.stopPropagation(), removeView(v.id))} data-testid="view-delete">
                   <X className="size-3" />
                 </Button>
@@ -74,14 +72,17 @@ export function ViewTabs({ editing }: { editing: boolean }) {
         </div>
       ))}
       {editing && (
-        <>
-          <Button variant="ghost" size="icon" className="size-6" aria-label={T.addView} title={T.addView} onClick={() => addView(T.newViewTitle)} data-testid="view-add">
-            <Plus className="size-4" />
-          </Button>
-          <Button variant="ghost" size="icon" className="size-6" aria-label={T.addBusView} title={T.addBusView} onClick={() => addView(T.newBusViewTitle, "bus")} data-testid="view-add-bus">
-            <Rows3 className="size-4" />
-          </Button>
-        </>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6"
+          aria-label={tab === "bus" ? T.addBusView : T.addView}
+          title={tab === "bus" ? T.addBusView : T.addView}
+          onClick={() => addOf(tab)}
+          data-testid={tab === "bus" ? "view-add-bus" : "view-add"}
+        >
+          <Plus className="size-4" />
+        </Button>
       )}
     </div>
   );

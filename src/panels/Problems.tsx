@@ -8,9 +8,9 @@ import type { Graph } from "@/shared/drawing";
 import { targetOf } from "@/diagram/marks";
 import { cn } from "@/lib/utils";
 import { useDiagnosticsStore } from "@/store/diagnostics";
-import { useSession } from "@/store/session";
 import { useWorkspace } from "@/store/workspace";
 import { useUiStore } from "@/store/ui";
+import { showDiagram, showView } from "@/usecase/command/tabs";
 
 const FOCUS = { maxZoom: 1, duration: 300, padding: 0.4 };
 
@@ -18,7 +18,7 @@ function useFocus(graph: Graph) {
   const { fitView } = useReactFlow();
   return (d: Diagnostic) => {
     const ui = useUiStore.getState();
-    ui.setView("diagram");
+    showDiagram();
     const t = targetOf(useWorkspace.getState().facts, d.pointer);
     switch (t.kind) {
       case "node":
@@ -89,10 +89,7 @@ export function Problems({ graph }: { graph: Graph }) {
   const errors = (result?.errorCount ?? 0) + views.reduce((n, v) => n + v.result.errorCount, 0);
   const warnings = (result?.warningCount ?? 0) + views.reduce((n, v) => n + v.result.warningCount, 0);
   // A view's problem shows that view.
-  const show = (view: string) => {
-    useUiStore.getState().setView("diagram");
-    useSession.getState().setActiveView(view);
-  };
+  const show = (view: string) => showView(view);
 
   return (
     <footer className="border-t text-sm" data-testid="status">

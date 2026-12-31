@@ -35,34 +35,40 @@ beforeEach(() => {
 
 describe("ViewTabs", () => {
   it("shows a tab per view, the shown one selected, and the editing buttons", () => {
-    const s = html(<ViewTabs editing />);
+    const s = html(<ViewTabs tab="diagram" editing />);
     expect(count(s, 'role="tab"')).toBe(2);
     expect(s).toMatch(/aria-selected="true"[^>]*data-testid="view-tab-b"/);
     expect(s).toContain('data-testid="view-add"');
-    expect(s).toContain('data-testid="view-add-bus"');
+    expect(s).not.toContain('data-testid="view-add-bus"');
     expect(s).toContain('data-testid="view-duplicate"');
     expect(s).toContain('data-testid="view-delete"');
   });
 
   it("only switches when viewing", () => {
-    const s = html(<ViewTabs editing={false} />);
+    const s = html(<ViewTabs tab="diagram" editing={false} />);
     expect(count(s, 'role="tab"')).toBe(2);
     expect(s).not.toContain("view-add");
     expect(s).not.toContain("view-duplicate");
     expect(s).not.toContain("view-delete");
   });
 
-  it("marks a bus view", () => {
-    useWorkspace.getState().reset({ text: "", value: facts }, null, [view("a"), view("b", { kind: "bus" })]);
-    const s = html(<ViewTabs editing={false} />);
-    expect(s).toContain('data-testid="view-kind-b"');
-    expect(s).not.toContain('data-testid="view-kind-a"');
+  it("lists the views of its kind only, adding one of that kind", () => {
+    useWorkspace.getState().reset({ text: "", value: facts }, null, [view("a"), view("b", { kind: "bus" }), view("c", { kind: "map" })]);
+    const diagrams = html(<ViewTabs tab="diagram" editing />);
+    expect(diagrams).toContain('data-testid="view-tab-a"');
+    // A kind the drawer does not know is listed with the diagrams.
+    expect(diagrams).toContain('data-testid="view-tab-c"');
+    expect(diagrams).not.toContain('data-testid="view-tab-b"');
+    const buses = html(<ViewTabs tab="bus" editing />);
+    expect(count(buses, 'role="tab"')).toBe(1);
+    expect(buses).toContain('data-testid="view-tab-b"');
+    expect(buses).toContain('data-testid="view-add-bus"');
   });
 
   it("cannot remove the last view", () => {
     useWorkspace.getState().reset({ text: "", value: facts }, null, [view("a")]);
     useSession.getState().setActiveView("a");
-    expect(html(<ViewTabs editing />)).not.toContain("view-delete");
+    expect(html(<ViewTabs tab="diagram" editing />)).not.toContain("view-delete");
   });
 });
 

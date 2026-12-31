@@ -26,14 +26,17 @@ async function openBusView(page: Page) {
   await page.goto("/");
   await page.getByTestId("open-input").setInputFiles(BUS);
   await expect(node(page, "device:hq-rt01")).toBeVisible();
-  await page.getByTestId("view-add-bus").click();
+  // The BUS図 tab has no view yet: it offers to add one.
+  await page.getByTestId("view-bus").click();
+  await page.getByTestId("no-views-add-bus").click();
   await expect(node(page, "segment:hq-staff")).toBeVisible();
 }
 
 test("a bus view draws the segments as buses, the devices with an address on them with their areas, and host addresses", async ({ page }) => {
   await openBusView(page);
-  // Its tab is marked; the first view, a diagram, is not.
-  await expect(page.locator('[data-testid^="view-kind-"]')).toHaveCount(1);
+  // It is listed in the BUS図 tab, the first view (a diagram) in the ダイアグラム図 tab.
+  await expect(page.getByTestId("view-bus")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[role="tab"][data-testid^="view-tab-"]')).toHaveCount(1);
   await expect(node(page, "segment:hq-guest")).toBeVisible();
   // In both segments with no address: not drawn. No links.
   await expect(node(page, "device:hq-sv01")).toBeVisible();
@@ -52,6 +55,20 @@ test("a bus view draws the segments as buses, the devices with an address on the
   await expect(node(page, "device:hq-sv01")).toHaveCount(0);
   await expect(node(page, "device:hq-core01")).toBeVisible();
   await page.screenshot({ path: "test-results/bus.png" });
+});
+
+test("the diagrams and the bus views have tabs of their own; adding in one adds a view of its kind", async ({ page }) => {
+  await openBusView(page);
+  await page.getByTestId("view-add-bus").click();
+  await expect(page.locator('[role="tab"][data-testid^="view-tab-"]')).toHaveCount(2);
+  await page.getByTestId("view-diagram").click();
+  await expect(page.locator('[role="tab"][data-testid^="view-tab-"]')).toHaveCount(1);
+  await expect(node(page, "area:hq")).toBeVisible();
+  await expect(page.getByTestId("part-area")).toBeVisible();
+  // Back in the BUS図 tab, the bus view last shown.
+  await page.getByTestId("view-bus").click();
+  await expect(page.locator('[role="tab"][aria-selected="true"][data-testid^="view-tab-"]')).toContainText("新しい BUS図 2");
+  await expect(page.getByTestId("part-area")).toHaveCount(0);
 });
 
 test("a line drawn from a device to a bus puts an interface in the segment with its address; deleting it takes it out", async ({ page }) => {
@@ -98,6 +115,9 @@ test("a bus view dragged is the same after saving and opening again", async ({ p
 
   await page.reload();
   await page.getByTestId("open-input").setInputFiles(before.map((f) => ({ name: f.path, mimeType: "text/yaml", buffer: Buffer.from(f.text) })));
-  await expect(page.locator('[data-testid^="view-kind-"]')).toHaveCount(1);
+  await page.getByTestId("view-bus").click();
+  await expect(page.locator('[role="tab"][data-testid^="view-tab-"]')).toHaveCount(1);
+  await page.getByTestId("view-diagram").click();
+  await expect(page.locator('[role="tab"][data-testid^="view-tab-"]')).toHaveCount(1);
   expect(await files(page)).toEqual(before);
 });

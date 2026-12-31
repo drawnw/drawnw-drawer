@@ -4,7 +4,8 @@ import { create } from "zustand";
 
 export type Mode = "edit" | "view";
 export type SidePanel = "properties" | "circuits" | "segments";
-export type CenterView = "diagram" | "yaml";
+/** The tabs of the centre: the views of each kind (diagrams, bus views), or the YAML. */
+export type CenterView = "diagram" | "bus" | "yaml";
 
 /**
  * A line drawn from a device to a bus (kind bus), waiting for the interface to put in the segment
@@ -33,7 +34,7 @@ export interface UiState {
   panel: SidePanel;
   /** Whether the problems list is open. */
   problemsOpen: boolean;
-  /** The diagram or the YAML tab. */
+  /** The tab shown: the diagrams, the bus views or the YAML. */
   view: CenterView;
   /** A line to a bus waiting for its interface. */
   tapping: Tapping | null;

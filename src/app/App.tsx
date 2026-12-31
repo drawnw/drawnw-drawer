@@ -1,6 +1,6 @@
 import { ReactFlowProvider } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { FolderOpen, Redo2, Undo2 } from "lucide-react";
+import { FolderOpen, Plus, Redo2, Undo2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { ExportButton } from "@/panels/ExportButton";
 import { Parts } from "@/panels/Parts";
 import { Problems } from "@/panels/Problems";
 import { SidePanel } from "@/panels/SidePanel";
+import { addOf } from "@/panels/addView";
 import { ViewTabs } from "@/panels/ViewTabs";
 import { cn } from "@/lib/utils";
 import { useDiagnosticsStore } from "@/store/diagnostics";
@@ -20,6 +21,7 @@ import { type Mode, useUiStore } from "@/store/ui";
 import { useWorkspace } from "@/store/workspace";
 import { idle } from "@/usecase/command/commit";
 import { factsText, filesToSave, newWorkspace } from "@/usecase/command/files";
+import { type KindTab, showTab, tabOf } from "@/usecase/command/tabs";
 import { redo, undo } from "@/usecase/command/views";
 import { remoteElk } from "@/usecase/scene";
 import { Canvas } from "./Canvas";
@@ -96,24 +98,40 @@ function Header() {
   );
 }
 
+const TAB_LABEL = { diagram: T.diagramTab, bus: T.busTab, yaml: T.yamlTab } as const;
+
 function CenterTabs() {
   const view = useUiStore((s) => s.view);
-  const setView = useUiStore((s) => s.setView);
   return (
     <div className="flex border-b text-sm" role="tablist">
-      {(["diagram", "yaml"] as const).map((v) => (
+      {(["diagram", "bus", "yaml"] as const).map((v) => (
         <button
           key={v}
           type="button"
           role="tab"
           aria-selected={view === v}
           data-testid={`view-${v}`}
-          onClick={() => setView(v)}
+          onClick={() => showTab(v)}
           className={cn("px-4 py-1.5", view === v ? "border-b-2 border-primary font-semibold" : "text-muted-foreground")}
         >
-          {v === "diagram" ? T.diagramTab : T.yamlTab}
+          {TAB_LABEL[v]}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** A kind's tab with no view of that kind: editing, it offers to add one. */
+function NoViews({ tab, editing }: { tab: KindTab; editing: boolean }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted-foreground" data-testid={`no-views-${tab}`}>
+      <p>{T.noViews(TAB_LABEL[tab])}</p>
+      {editing && (
+        <Button variant="outline" size="sm" onClick={() => addOf(tab)} data-testid={`no-views-add-${tab}`}>
+          <Plus />
+          {tab === "bus" ? T.addBusView : T.addView}
+        </Button>
+      )}
     </div>
   );
 }
@@ -133,18 +151,21 @@ function Workspace() {
   const graph = useMemo(() => scene?.graph ?? { areas: [], nodes: [], edges: [] }, [scene]);
   const editing = useUiStore((s) => s.mode === "edit");
   const view = useUiStore((s) => s.view);
-  // Parts are placed in diagrams only: a bus view draws what is joined to its buses.
   const active = useSession((s) => s.activeView);
-  const bus = useWorkspace((s) => s.views.find((v) => v.id === active)?.kind === "bus");
+  const activeKind = useWorkspace((s) => s.views.find((v) => v.id === active)?.kind);
+  // A kind's tab draws the view shown when it is of that kind; else the tab has no view (yet).
+  const drawn = view !== "yaml" && activeKind !== undefined && tabOf(activeKind) === view;
   return (
     <>
       <div className="flex min-h-0 flex-1">
-        {editing && view === "diagram" && !bus && <Parts />}
+        {/* Parts are placed in diagrams only: a bus view draws what is joined to its buses. */}
+        {editing && view === "diagram" && drawn && <Parts />}
         <div className="flex min-w-0 flex-1 flex-col">
           <CenterTabs />
-          {/* The diagram stays mounted so its viewport is kept while the YAML tab is open. */}
-          <div className={cn("min-h-0 flex-1 flex-col", view === "diagram" ? "flex" : "hidden")}>
-            <ViewTabs editing={editing} />
+          {view !== "yaml" && <ViewTabs tab={view} editing={editing} />}
+          {view !== "yaml" && !drawn && <NoViews tab={view} editing={editing} />}
+          {/* The diagram stays mounted so its viewport is kept while another tab is open. */}
+          <div className={cn("min-h-0 flex-1 flex-col", drawn ? "flex" : "hidden")}>
             <Canvas nodes={nodes} edges={edges} scene={scene} />
           </div>
           {view === "yaml" && (
