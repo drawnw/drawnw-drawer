@@ -7,6 +7,7 @@ import { useSession } from "@/store/session";
 import { redoStep, undoStep, useWorkspace } from "@/store/workspace";
 import { fileNameOf } from "./files";
 import { serial } from "./commit";
+import { tabOf } from "./tabs";
 
 let viewCount = 0;
 /** A new view id, distinct from those open (ids are not saved). */
@@ -54,7 +55,7 @@ export function duplicateView(id: string): string | null {
   return copy.id;
 }
 
-/** Removes a view; the one next to it is shown. */
+/** Removes a view; the one next to it of the same kind is shown, else the one next to it. */
 export function removeView(id: string): void {
   const { views } = useWorkspace.getState();
   const index = views.findIndex((v) => v.id === id);
@@ -65,7 +66,9 @@ export function removeView(id: string): void {
   session.forgetView(id);
   if (shown === id) {
     const rest = views.filter((v) => v.id !== id);
-    session.setActiveView(rest[Math.min(index, rest.length - 1)]?.id ?? null);
+    const kind = tabOf(views[index]!.kind);
+    const after = rest.slice(index).find((v) => tabOf(v.kind) === kind) ?? rest.slice(0, index).reverse().find((v) => tabOf(v.kind) === kind);
+    session.setActiveView(after?.id ?? rest[Math.min(index, rest.length - 1)]?.id ?? null);
   }
 }
 
